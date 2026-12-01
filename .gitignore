@@ -1,0 +1,61 @@
+### Go template
+# Binaries for programs and plugins
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test binary, built with `go test -c`
+*.test
+
+# Output of the go coverage tool, specifically when used with LiteIDE
+*.out
+
+# Dependency directories (remove the comment below to include it)
+# vendor/
+
+.idea
+.idea/*
+
+*.xml
+
+*_local.go
+*_local.toml
+
+# Local environment variables can contain service credentials.
+.env
+.env.*
+!.env.example
+
+vendor/*
+
+*.log
+
+static/avatars/*
+
+static/files/*
+
+web/chat-server/src/assets/cert/*
+
+internal/service/kafka/start.bat
+
+*.sh
+
+*.ext
+
+# 本地自签证书(私钥敏感,不提交)
+certs/
+
+# 云端演示账号（仅本地保存，不提交）
+cloud_test_users.txt
+local_test_users.txt
+
+# 本机构建产物与系统文件
+/.local-archive/
+/xiaotao-talk
+/gateway
+.DS_Store
+
+# 本地压测结果
+test/load/results/

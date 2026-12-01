@@ -1,0 +1,37 @@
+[mainConfig]
+appName = "xiaotao talk"
+host = "0.0.0.0"
+port = 8000
+
+[mysqlConfig]
+host = "mysql"
+port = 3306
+user = "preview"
+password = "preview-only"
+databaseName = "xiaotao_preview"
+
+[redisConfig]
+host = "redis"
+port = 6379
+db = 0
+
+[logConfig]
+logPath = "/tmp/xiaotao.log"
+
+[kafkaConfig]
+messageMode = "kafka"
+hostPort = "kafka:9092"
+chatTopic = "chat_message"
+timeout = 1
+
+[staticSrcConfig]
+staticAvatarPath = "/app/static/avatars"
+staticFilePath = "/app/static/files"
+
+[rpcConfig]
+enabled = true
+etcdEndpoints = ["etcd:2379"]
+listenAddr = ":9100"
+advertiseAddr = "rpc:9100"
+registryTTL = 10
+clientTimeoutSeconds = 3

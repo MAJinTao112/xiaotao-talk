@@ -1,0 +1,137 @@
+name: xiaotao-preview
+
+x-local-network: &local-network
+  NO_PROXY: localhost,127.0.0.1,0.0.0.0,etcd,kafka,mysql,redis,rpc,gateway,frontend
+
+services:
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_RANDOM_ROOT_PASSWORD: "yes"
+      MYSQL_DATABASE: xiaotao_preview
+      MYSQL_USER: preview
+      MYSQL_PASSWORD: preview-only
+      TZ: Asia/Shanghai
+    volumes:
+      - mysql_data:/var/lib/mysql
+    healthcheck:
+      test: ["CMD-SHELL", "MYSQL_PWD=$$MYSQL_PASSWORD mysql -h 127.0.0.1 -u \"$$MYSQL_USER\" \"$$MYSQL_DATABASE\" -e 'SELECT 1' >/dev/null"]
+      interval: 3s
+      timeout: 3s
+      retries: 30
+
+  redis:
+    image: redis:7.4-alpine
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  etcd:
+    image: quay.io/coreos/etcd:v3.6.7
+    environment:
+      <<: *local-network
+    command:
+      - /usr/local/bin/etcd
+      - --listen-client-urls=http://0.0.0.0:2379
+      - --advertise-client-urls=http://etcd:2379
+    healthcheck:
+      test: ["CMD", "/usr/local/bin/etcdctl", "endpoint", "health"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  kafka:
+    image: apache/kafka:3.9.1
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+      KAFKA_NUM_PARTITIONS: 3
+      KAFKA_HEAP_OPTS: "-Xms256m -Xmx512m"
+    healthcheck:
+      test: ["CMD", "/opt/kafka/bin/kafka-topics.sh", "--bootstrap-server", "kafka:9092", "--list"]
+      interval: 5s
+      timeout: 6s
+      retries: 25
+
+  rpc:
+    image: xiaotao-preview/backend:local
+    build:
+      context: ..
+      dockerfile: deploy/preview-backend.Dockerfile
+    command: ["/app/rpc"]
+    environment:
+      <<: *local-network
+      XIAOTAO_TALK_CONFIG: /app/preview.toml
+      TZ: Asia/Shanghai
+    volumes:
+      - ./preview.toml:/app/preview.toml:ro
+    depends_on:
+      mysql: { condition: service_healthy }
+      redis: { condition: service_healthy }
+      etcd: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9100"]
+      interval: 3s
+      timeout: 2s
+      retries: 20
+
+  gateway:
+    image: xiaotao-preview/backend:local
+    pull_policy: never
+    command: ["/app/gateway"]
+    environment:
+      <<: *local-network
+      XIAOTAO_TALK_CONFIG: /app/preview.toml
+      GIN_MODE: release
+      TZ: Asia/Shanghai
+    volumes:
+      - ./preview.toml:/app/preview.toml:ro
+      - ../certs/server.crt:/app/certs/server.crt:ro
+      - ../certs/server.key:/app/certs/server.key:ro
+      - media:/app/static
+    depends_on:
+      rpc: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "curl", "-ksS", "--max-time", "2", "-o", "/dev/null", "https://127.0.0.1:8000"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  frontend:
+    build:
+      context: ../web/chat-server
+      dockerfile: preview.Dockerfile
+    environment:
+      <<: *local-network
+      XIAOTAO_TALK_DEV_PROXY: https://gateway:8000
+      VUE_APP_USE_DEV_PROXY: "true"
+      WATCHPACK_POLLING: "true"
+    volumes:
+      - ../web/chat-server:/workspace:ro
+      - frontend_modules:/workspace/node_modules
+    ports:
+      - "127.0.0.1:8081:8080"
+    depends_on:
+      gateway: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      interval: 5s
+      timeout: 4s
+      retries: 25
+
+volumes:
+  mysql_data:
+  media:
+  frontend_modules:
