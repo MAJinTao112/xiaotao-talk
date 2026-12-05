@@ -14,11 +14,15 @@ import (
 
 func main() {
 	conf := config.GetConfig().RPCConfig
+	key, err := config.JWTKey()
+	if err != nil {
+		log.Fatal(err)
+	}
 	if len(conf.EtcdEndpoints) == 0 {
 		conf.EtcdEndpoints = []string{"127.0.0.1:2379"}
 	}
 	if conf.ListenAddr == "" {
-		conf.ListenAddr = ":9100"
+		conf.ListenAddr = "127.0.0.1:9100"
 	}
 	if conf.AdvertiseAddr == "" {
 		conf.AdvertiseAddr = "127.0.0.1:9100"
@@ -37,11 +41,16 @@ func main() {
 	if err != nil {
 		log.Fatal(err)
 	}
-	server.Register(rpcapi.UserService, &rpcservice.UserService{})
-	server.Register(rpcapi.ContactService, &rpcservice.ContactService{})
-	server.Register(rpcapi.GroupService, &rpcservice.GroupService{})
-	server.Register(rpcapi.SessionService, &rpcservice.SessionService{})
-	server.Register(rpcapi.MessageService, &rpcservice.MessageService{})
+	handlers := map[string]func(*rpcapi.Request, *rpcapi.Reply) error{
+		rpcapi.UserService:    (&rpcservice.UserService{}).Call,
+		rpcapi.ContactService: (&rpcservice.ContactService{}).Call,
+		rpcapi.GroupService:   (&rpcservice.GroupService{}).Call,
+		rpcapi.SessionService: (&rpcservice.SessionService{}).Call,
+		rpcapi.MessageService: (&rpcservice.MessageService{}).Call,
+	}
+	for _, name := range rpcapi.ServiceNames {
+		server.Register(name, &rpcservice.Guard{Service: name, Key: key, Handle: handlers[name]})
+	}
 
 	for _, serviceName := range rpcapi.ServiceNames {
 		if err := registry.Register(serviceName, trpc.Instance{

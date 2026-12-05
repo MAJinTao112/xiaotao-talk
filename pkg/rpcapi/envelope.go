@@ -25,6 +25,8 @@ var ServiceNames = []string{
 type Request struct {
 	Operation string          `json:"operation"`
 	Payload   json.RawMessage `json:"payload"`
+	SignedAt  int64           `json:"signed_at"`
+	Proof     string          `json:"proof"`
 }
 
 type Reply struct {

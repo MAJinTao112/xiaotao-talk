@@ -1,12 +1,6 @@
 package chat
 
-import (
-	"fmt"
-	"sync"
-
-	"github.com/gorilla/websocket"
-	"xiaotao-talk/pkg/zlog"
-)
+import "sync"
 
 type clientDirectory interface {
 	GetClient(uuid string) *Client
@@ -17,9 +11,7 @@ type clientHub struct {
 	clients map[string]*Client
 }
 
-func newClientHub() *clientHub {
-	return &clientHub{clients: make(map[string]*Client)}
-}
+var onlineClients = &clientHub{clients: make(map[string]*Client)}
 
 func (h *clientHub) add(client *Client) {
 	h.mu.Lock()
@@ -31,7 +23,7 @@ func (h *clientHub) add(client *Client) {
 	}
 }
 
-func (h *clientHub) get(uuid string) *Client {
+func (h *clientHub) GetClient(uuid string) *Client {
 	h.mu.RLock()
 	defer h.mu.RUnlock()
 	return h.clients[uuid]
@@ -43,21 +35,4 @@ func (h *clientHub) removeIfMatch(client *Client) {
 		delete(h.clients, client.Uuid)
 	}
 	h.mu.Unlock()
-}
-
-func runClientLifecycle(hub *clientHub, login, logout <-chan *Client) {
-	const welcome = "欢迎来到 xiaotao talk"
-	for {
-		select {
-		case client := <-login:
-			hub.add(client)
-			zlog.Debug(fmt.Sprintf("%s，用户 %s", welcome, client.Uuid))
-			if err := client.Conn.WriteMessage(websocket.TextMessage, []byte(welcome)); err != nil {
-				zlog.Error(err.Error())
-			}
-		case client := <-logout:
-			hub.removeIfMatch(client)
-			zlog.Info(fmt.Sprintf("用户%s退出登录", client.Uuid))
-		}
-	}
 }

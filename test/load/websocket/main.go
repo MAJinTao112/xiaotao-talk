@@ -8,7 +8,9 @@ import (
 	"fmt"
 	"log"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
+	"os"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -45,7 +47,7 @@ func main() {
 	ackTimeout := flag.Duration("ack-timeout", 5*time.Second, "maximum wait for final echoes")
 	writeTimeout := flag.Duration("write-timeout", 3*time.Second, "WebSocket write timeout")
 	insecureTLS := flag.Bool("insecure", true, "skip TLS verification (test environments only)")
-	userPrefix := flag.String("user-prefix", "U_LOAD_", "generated sender ID prefix")
+	accountsFile := flag.String("accounts", "", "local JSON file with one test account per connection")
 	receiverID := flag.String("receiver", "U_RPC_TEST_002", "private-message receiver ID")
 	payloadBytes := flag.Int("payload-bytes", 128, "approximate text payload size")
 	runID := flag.String("run-id", time.Now().Format("20060102T150405"), "unique run ID used in message content")
@@ -62,9 +64,14 @@ func main() {
 	if !strings.HasPrefix(*receiverID, "U") {
 		log.Fatal("receiver must be a user ID beginning with U")
 	}
-	lastClientID := fmt.Sprintf("%s%06d", *userPrefix, *connections-1)
-	if len(lastClientID) > 20 {
-		log.Fatalf("generated user ID %q exceeds the message table's 20-character limit", lastClientID)
+	wsURL, err := url.Parse(*endpoint)
+	if err != nil || wsURL.Scheme != "wss" || wsURL.Host == "" {
+		log.Fatal("provide a wss endpoint")
+	}
+	raw, err := os.ReadFile(*accountsFile)
+	var accounts []loadtest.Credentials
+	if err != nil || json.Unmarshal(raw, &accounts) != nil || len(accounts) < *connections {
+		log.Fatal("-accounts must contain enough disposable test accounts")
 	}
 
 	dialer := websocket.Dialer{
@@ -75,7 +82,7 @@ func main() {
 	var readers sync.WaitGroup
 	var stopping atomic.Bool
 
-	clients := connectAll(*endpoint, *connections, *userPrefix, &dialer, suite, &readers, &stopping)
+	clients := connectAll(*endpoint, "https://"+wsURL.Host, *receiverID, accounts[:*connections], &dialer, suite, &readers, &stopping)
 	if len(clients) == 0 {
 		reports := suite.Reports(time.Second)
 		loadtest.Print("xiaotao talk WebSocket connection setup", time.Second, reports)
@@ -162,23 +169,28 @@ func main() {
 	fmt.Printf("Cleanup only this run after verification:\nDELETE FROM message WHERE content LIKE '%s%%';\n", messagePrefix)
 }
 
-func connectAll(endpoint string, count int, userPrefix string, dialer *websocket.Dialer, suite *loadtest.Suite, readers *sync.WaitGroup, stopping *atomic.Bool) []*loadClient {
-	clients := make([]*loadClient, 0, count)
+func connectAll(endpoint, base, recipient string, accounts []loadtest.Credentials, dialer *websocket.Dialer, suite *loadtest.Suite, readers *sync.WaitGroup, stopping *atomic.Bool) []*loadClient {
+	clients := make([]*loadClient, 0, len(accounts))
 	var clientsMu sync.Mutex
 	var connectors sync.WaitGroup
-	for i := 0; i < count; i++ {
+	for _, account := range accounts {
 		connectors.Add(1)
-		go func(index int) {
+		go func(account loadtest.Credentials) {
 			defer connectors.Done()
-			clientID := fmt.Sprintf("%s%06d", userPrefix, index)
-			connectURL, err := withClientID(endpoint, clientID)
-			if err != nil {
-				suite.Record("connect", 0, "invalid_url")
+			jar, _ := cookiejar.New(nil)
+			httpClient := &http.Client{Jar: jar, Transport: &http.Transport{TLSClientConfig: dialer.TLSClientConfig}, Timeout: 10 * time.Second}
+			defer httpClient.CloseIdleConnections()
+			userID, err := loadtest.Login(httpClient, base, account)
+			var sessionID string
+			if err != nil || loadtest.Post(httpClient, base, "/session/openSession",
+				map[string]string{"receive_id": recipient}, &sessionID) != nil {
+				suite.Record("connect", 0, "login_or_session_error")
 				return
 			}
-
+			connectionDialer := *dialer
+			connectionDialer.Jar = jar
 			started := time.Now()
-			conn, response, err := dialer.Dial(connectURL, http.Header{"User-Agent": []string{"xiaotao-talk-loadtest/1.0"}})
+			conn, response, err := connectionDialer.Dial(endpoint, http.Header{"Origin": {base}})
 			latency := time.Since(started)
 			if err != nil {
 				if response != nil && response.Body != nil {
@@ -189,8 +201,8 @@ func connectAll(endpoint string, count int, userPrefix string, dialer *websocket
 			}
 
 			client := &loadClient{
-				id:        clientID,
-				sessionID: fmt.Sprintf("S%019d", time.Now().UnixNano()+int64(index)),
+				id:        userID,
+				sessionID: sessionID,
 				conn:      conn,
 				connected: time.Now(),
 			}
@@ -201,7 +213,7 @@ func connectAll(endpoint string, count int, userPrefix string, dialer *websocket
 
 			readers.Add(1)
 			go readLoop(client, suite, readers, stopping)
-		}(i)
+		}(account)
 	}
 	connectors.Wait()
 	return clients
@@ -272,15 +284,4 @@ func waitForAcknowledgements(clients []*loadClient, timeout time.Duration) {
 		}
 		time.Sleep(25 * time.Millisecond)
 	}
-}
-
-func withClientID(endpoint, clientID string) (string, error) {
-	parsed, err := url.Parse(endpoint)
-	if err != nil {
-		return "", err
-	}
-	query := parsed.Query()
-	query.Set("client_id", clientID)
-	parsed.RawQuery = query.Encode()
-	return parsed.String(), nil
 }

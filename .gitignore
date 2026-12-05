@@ -22,8 +22,7 @@
 
 *_local.go
 *_local.toml
-
-# Local environment variables can contain service credentials.
+/configs/jwt.local.key
 .env
 .env.*
 !.env.example

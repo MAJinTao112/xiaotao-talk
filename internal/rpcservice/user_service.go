@@ -31,6 +31,13 @@ func (s *UserService) Call(req *rpcapi.Request, reply *rpcapi.Reply) error {
 		}
 		message, data, code := gormservice.UserInfoService.SmsLogin(input)
 		return set(reply, message, code, data)
+	case "ResetPassword":
+		input, err := decode[request.ResetPasswordRequest](req)
+		if err != nil {
+			return err
+		}
+		message, userID, code := gormservice.UserInfoService.ResetPassword(input)
+		return set(reply, message, code, userID)
 	case "UpdateUserInfo":
 		input, err := decode[request.UpdateUserInfoRequest](req)
 		if err != nil {

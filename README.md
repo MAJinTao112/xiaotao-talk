@@ -6,7 +6,15 @@
 
 在项目根目录运行 `docker compose -f deploy/docker-compose.dev.yml up -d --wait`。这个配置只启动 MySQL、Redis、etcd 和 Kafka，不构建前后端镜像。
 
+首次启动先生成本地签名密钥（只执行一次，不提交此文件）：
+
+```sh
+test -s configs/jwt.local.key || (umask 077; openssl rand -hex -out configs/jwt.local.key 32)
+```
+
 在 GoLand 中将工作目录设为项目根目录，先运行 [RPC 服务](cmd/rpc_service/main.go)，再运行 [Gin 网关](cmd/gateway/main.go)。它们读取 `configs/config_local.toml`，通过 `127.0.0.1` 连接开发容器。
+
+前端在 `web/chat-server` 中运行 `npm run serve`；通过 HTTPS 打开 `https://127.0.0.1:8080/login`。本地代理让浏览器的 API 和 WebSocket 使用同一个站点。
 
 ## 整套 Docker 预览（另一种运行方式）
 
@@ -16,7 +24,13 @@
 docker compose -f deploy/docker-compose.preview.yml up -d --build --wait
 ```
 
-打开 [本地登录页](http://127.0.0.1:8081/login)。预览仅监听本机，有独立的数据库和文件卷；修改 `web/chat-server/src` 后会热更新。用 `docker compose -f deploy/docker-compose.preview.yml stop` 暂停预览，数据会保留。
+打开 [本地登录页](https://127.0.0.1:8081/login)。预览仅监听本机，有独立的数据库和文件卷；修改 `web/chat-server/src` 后会热更新。用 `docker compose -f deploy/docker-compose.preview.yml stop` 暂停预览，数据会保留。
+
+## 登录与权限
+
+密码/短信登录成功后签发 30 分钟 JWT，只通过 `HttpOnly`、`Secure` Cookie 发送；不自动续期。Redis 为每个用户保存最新会话 ID，再次登录会撤销旧会话。普通接口和 WebSocket 均验证会话，退出、封禁和密码重置会撤销会话并关闭在线连接。
+
+已有 bcrypt 密码仍可使用。遗留明文密码不会被接受，可通过「验证码登录 → 忘记密码」重置（需要配置可用的短信服务）。部署时应通过机密配置为两个 Go 进程提供同一份随机密钥（`XIAOTAO_TALK_JWT_SECRET_FILE` 或 `XIAOTAO_TALK_JWT_SECRET`），不要公开内部 RPC、etcd 或数据库端口。反向代理需保留请求 Host，让页面、`/api` 和 `/wss` 同源。
 
 ## 后端怎么工作
 

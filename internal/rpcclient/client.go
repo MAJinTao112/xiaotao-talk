@@ -14,9 +14,10 @@ import (
 var (
 	rpcClient *trpc.Client
 	registry  *trpc.Registry
+	proofKey  []byte
 )
 
-func Init(conf config.RPCConfig) error {
+func Init(conf config.RPCConfig, key []byte) error {
 	if !conf.Enabled {
 		return errors.New("RPC is disabled; full RPC mode requires rpcConfig.enabled=true")
 	}
@@ -42,6 +43,7 @@ func Init(conf config.RPCConfig) error {
 
 	registry = reg
 	rpcClient = createdClient
+	proofKey = key
 	return nil
 }
 
@@ -53,6 +55,7 @@ func Call(ctx context.Context, serviceName, operation string, payload interface{
 	if err != nil {
 		return "", 0, nil, err
 	}
+	request.Sign(proofKey, serviceName)
 
 	var reply rpcapi.Reply
 	err = rpcClient.Invoke(

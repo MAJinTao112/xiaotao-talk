@@ -9,16 +9,19 @@ const routes = [
   {
     path: '/login',
     name: 'Login',
+    meta: { public: true },
     component: () => import('../views/access/Login.vue')
   },
   {
     path: '/smsLogin',
     name: 'smsLogin',
+    meta: { public: true },
     component: () => import('../views/access/SmsLogin.vue')
   },
   {
     path: '/register',
     name: 'Register',
+    meta: { public: true },
     component: () => import('../views/access/Register.vue')
   },
   {
@@ -53,16 +56,11 @@ const router = createRouter({
   routes
 });
 
-router.beforeEach((to, from, next) => {
-  if (!store.state.userInfo.uuid) {
-    if (to.path === '/login' || to.path === '/register' || to.path === '/smsLogin') {
-      next()
-      return
-    }
-    next('/login')
-  } else {
-    next()
-  }
+router.beforeEach(async (to) => {
+  if (to.meta.public) return true
+  if (!await store.dispatch('restoreSession')) return { name: 'Login' }
+  if (to.name === 'Manager' && store.state.userInfo.is_admin !== 1) return { name: 'SessionList' }
+  return true
 })
 
 export default router

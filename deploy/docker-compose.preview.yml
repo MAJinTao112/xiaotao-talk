@@ -73,9 +73,11 @@ services:
     environment:
       <<: *local-network
       XIAOTAO_TALK_CONFIG: /app/preview.toml
+      XIAOTAO_TALK_JWT_SECRET_FILE: /run/secrets/jwt_key
       TZ: Asia/Shanghai
     volumes:
       - ./preview.toml:/app/preview.toml:ro
+    secrets: [jwt_key]
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
@@ -93,6 +95,7 @@ services:
     environment:
       <<: *local-network
       XIAOTAO_TALK_CONFIG: /app/preview.toml
+      XIAOTAO_TALK_JWT_SECRET_FILE: /run/secrets/jwt_key
       GIN_MODE: release
       TZ: Asia/Shanghai
     volumes:
@@ -100,6 +103,7 @@ services:
       - ../certs/server.crt:/app/certs/server.crt:ro
       - ../certs/server.key:/app/certs/server.key:ro
       - media:/app/static
+    secrets: [jwt_key]
     depends_on:
       rpc: { condition: service_healthy }
       kafka: { condition: service_healthy }
@@ -116,20 +120,25 @@ services:
     environment:
       <<: *local-network
       XIAOTAO_TALK_DEV_PROXY: https://gateway:8000
-      VUE_APP_USE_DEV_PROXY: "true"
       WATCHPACK_POLLING: "true"
     volumes:
       - ../web/chat-server:/workspace:ro
       - frontend_modules:/workspace/node_modules
+      - ../certs/server.crt:/certs/server.crt:ro
+      - ../certs/server.key:/certs/server.key:ro
     ports:
       - "127.0.0.1:8081:8080"
     depends_on:
       gateway: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:8080/').then(r => process.exit(r.ok ? 0 : 1)).catch(() => process.exit(1))"]
+      test: ["CMD", "node", "-e", "require('node:https').get({host:'127.0.0.1',port:8080,rejectUnauthorized:false},r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))"]
       interval: 5s
       timeout: 4s
       retries: 25
+
+secrets:
+  jwt_key:
+    file: ${XIAOTAO_TALK_JWT_SECRET_FILE_HOST:-../configs/jwt.local.key}
 
 volumes:
   mysql_data:

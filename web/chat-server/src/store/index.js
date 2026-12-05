@@ -1,36 +1,54 @@
+import axios from 'axios'
+import { markRaw } from 'vue'
 import { createStore } from 'vuex'
 
-const sameOrigin = process.env.NODE_ENV === 'production' || process.env.VUE_APP_USE_DEV_PROXY === 'true'
-const proxiedBackendUrl = `${window.location.origin}/api`
-const proxiedWsUrl =
-  `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`
+const backendUrl = `${window.location.origin}/api`
+const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}`
 
 export default createStore({
-  state: {
-    // web服务器地址
-    // backendUrl: 'https://192.168.2.114:8000',
-    // wsUrl: 'wss://192.168.2.114:8000',
-    backendUrl: sameOrigin ? proxiedBackendUrl : 'https://127.0.0.1:8000',
-    wsUrl: sameOrigin ? proxiedWsUrl : 'wss://127.0.0.1:8000',
-    // 信令服务器地址
-    // signalUrl: 'wss://127.0.0.1:8001',
-    userInfo: (sessionStorage.getItem('userInfo') && JSON.parse(sessionStorage.getItem('userInfo'))) || {},
-    socket: null,
-  },
-  getters: {
-  },
+  state: { backendUrl, wsUrl, userInfo: {}, socket: null },
   mutations: {
-    setUserInfo(state, userInfo) {
-      state.userInfo = userInfo;
-      sessionStorage.setItem('userInfo', JSON.stringify(userInfo));
+    setUserInfo(state, profile) {
+      const avatar = profile.avatar?.startsWith('/') ? backendUrl + profile.avatar : profile.avatar
+      state.userInfo = { ...profile, avatar }
     },
-    cleanUserInfo(state) {
-      state.userInfo = {};
-      sessionStorage.removeItem('userInfo');
-    }
+    setSocket(state, socket) {
+      state.socket = socket
+    },
   },
   actions: {
+    acceptLogin({ state, commit, dispatch }, profile) {
+      if (state.socket) state.socket.close()
+      commit('setUserInfo', profile)
+      const socket = markRaw(new WebSocket(wsUrl + '/wss'))
+      commit('setSocket', socket)
+      socket.addEventListener('close', ({ code }) => {
+        if (state.socket !== socket) return
+        commit('setSocket', null)
+        if (code === 1008) dispatch('clearLogin')
+      }, { once: true })
+    },
+    async restoreSession({ state, dispatch }) {
+      if (state.userInfo.uuid) return true
+      try {
+        const { data } = await axios.post(backendUrl + '/user/getUserInfo', {})
+        if (data.code !== 200 || !data.data?.uuid) return false
+        await dispatch('acceptLogin', data.data)
+        return true
+      } catch {
+        return false
+      }
+    },
+    clearLogin({ state, commit }) {
+      const socket = state.socket
+      commit('setSocket', null)
+      commit('setUserInfo', {})
+      socket?.close()
+    },
+    async logout({ dispatch }) {
+      const { data } = await axios.post(backendUrl + '/user/wsLogout')
+      if (data.code !== 200) throw new Error(data.message)
+      await dispatch('clearLogin')
+    },
   },
-  modules: {
-  }
 })

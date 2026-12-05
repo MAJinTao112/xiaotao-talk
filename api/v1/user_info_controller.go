@@ -18,6 +18,10 @@ func SmsLogin(c *gin.Context) {
 	bindAndCallRPC(c, rpcapi.UserService, "SmsLogin", &request.SmsLoginRequest{})
 }
 
+func ResetPassword(c *gin.Context) {
+	bindAndCallRPC(c, rpcapi.UserService, "ResetPassword", &request.ResetPasswordRequest{})
+}
+
 func UpdateUserInfo(c *gin.Context) {
 	bindAndCallRPC(c, rpcapi.UserService, "UpdateUserInfo", &request.UpdateUserInfoRequest{})
 }

@@ -11,6 +11,8 @@ import (
 	"log"
 	"net"
 	"net/http"
+	"net/http/cookiejar"
+	"os"
 	"strings"
 	"time"
 
@@ -46,11 +48,6 @@ func main() {
 		log.Fatal("duration and timeout must be positive")
 	}
 
-	scenarios, err := selectScenarios(*selected, *userID, *peerID)
-	if err != nil {
-		log.Fatal(err)
-	}
-
 	transport := &http.Transport{
 		Proxy:                 http.ProxyFromEnvironment,
 		DialContext:           (&net.Dialer{Timeout: *timeout, KeepAlive: 30 * time.Second}).DialContext,
@@ -61,8 +58,19 @@ func main() {
 		ResponseHeaderTimeout: *timeout,
 		TLSClientConfig:       &tls.Config{InsecureSkipVerify: *insecureTLS}, // #nosec G402: explicit load-test option
 	}
-	client := &http.Client{Transport: transport, Timeout: *timeout}
+	jar, _ := cookiejar.New(nil)
+	client := &http.Client{Transport: transport, Timeout: *timeout, Jar: jar}
 	defer transport.CloseIdleConnections()
+	signedIn, err := loadtest.Login(client, *baseURL, loadtest.Credentials{
+		Telephone: os.Getenv("XIAOTAO_LOAD_PHONE"), Password: os.Getenv("XIAOTAO_LOAD_PASSWORD"),
+	})
+	if err != nil || signedIn != *userID {
+		log.Fatal("test login failed or -user does not match the signed-in account")
+	}
+	scenarios, err := selectScenarios(*selected, *userID, *peerID)
+	if err != nil {
+		log.Fatal(err)
+	}
 
 	operation := func(ctx context.Context, workerID int, iteration uint64) (string, string) {
 		item := scenarios[(workerID+int(iteration))%len(scenarios)]
@@ -124,7 +132,7 @@ func execute(ctx context.Context, client *http.Client, url string, body []byte) 
 	if err := json.Unmarshal(data, &result); err != nil {
 		return "invalid_json"
 	}
-	if result.Code < 0 {
+	if result.Code != 200 {
 		return "business_error"
 	}
 	return ""

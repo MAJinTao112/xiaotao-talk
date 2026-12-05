@@ -1,4 +1,5 @@
 import { createApp } from 'vue'
+import axios from 'axios'
 import App from './App.vue'
 import router from './router'
 import store from './store'
@@ -9,6 +10,10 @@ import * as ElementPlusIconsVue from '@element-plus/icons-vue'
 // import 'https://webrtc.github.io/adapter/adapter-latest.js'
 // import '@/assets/css/font.css'
 import '@/assets/css/chat.css'
+axios.interceptors.response.use(undefined, (error) => {
+  if (error.response?.status === 401) store.dispatch('clearLogin')
+  return Promise.reject(error)
+})
 const app = createApp(App)
 for (const [key, component] of Object.entries(ElementPlusIconsVue)) {
   app.component(key, component)

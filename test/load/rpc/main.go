@@ -10,6 +10,7 @@ import (
 	"time"
 
 	trpc "github.com/MAJinTao112/T-RPC-Go"
+	"xiaotao-talk/internal/config"
 	"xiaotao-talk/pkg/rpcapi"
 	"xiaotao-talk/test/load/internal/loadtest"
 )
@@ -40,6 +41,10 @@ func main() {
 	output := flag.String("output", "", "optional JSON result path")
 	flag.Parse()
 	cliLog := log.New(os.Stderr, "", log.LstdFlags)
+	key, err := config.JWTKey()
+	if err != nil {
+		cliLog.Fatal(err)
+	}
 
 	if *duration <= 0 || *timeout <= 0 || *clientCount <= 0 {
 		cliLog.Fatal("duration, timeout and clients must be positive")
@@ -78,6 +83,7 @@ func main() {
 		if err != nil {
 			return item.name, "request_encode_error"
 		}
+		request.Sign(key, item.service)
 
 		var reply rpcapi.Reply
 		if err := handle.client.Invoke(ctx, item.service, rpcapi.DispatchMethod, request, &reply); err != nil {

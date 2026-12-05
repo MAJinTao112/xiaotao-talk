@@ -6,6 +6,7 @@ import (
 	"os/signal"
 	"syscall"
 
+	v1 "xiaotao-talk/api/v1"
 	"xiaotao-talk/internal/config"
 	"xiaotao-talk/internal/https_server"
 	"xiaotao-talk/internal/rpcclient"
@@ -28,7 +29,13 @@ func main() {
 		zlog.Fatal("kafkaConfig.messageMode must be kafka or channel")
 		return
 	}
-	if err := rpcclient.Init(conf.RPCConfig); err != nil {
+	key, err := config.JWTKey()
+	if err != nil {
+		zlog.Fatal(err.Error())
+		return
+	}
+	v1.ConfigureAuth(key)
+	if err := rpcclient.Init(conf.RPCConfig, key); err != nil {
 		zlog.Fatal("初始化 RPC 客户端失败: " + err.Error())
 		return
 	}

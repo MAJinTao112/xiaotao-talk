@@ -4,12 +4,13 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/go-redis/redis/v8"
-	"xiaotao-talk/internal/config"
-	"xiaotao-talk/pkg/zlog"
 	"log"
 	"strconv"
 	"time"
+
+	"github.com/go-redis/redis/v8"
+	"xiaotao-talk/internal/config"
+	"xiaotao-talk/pkg/zlog"
 )
 
 var redisClient *redis.Client
@@ -31,31 +32,11 @@ func init() {
 }
 
 func SetKeyEx(key string, value string, timeout time.Duration) error {
-	err := redisClient.Set(ctx, key, value, timeout).Err()
-	if err != nil {
-		return err
-	}
-	return nil
-}
-
-func GetKey(key string) (string, error) {
-	value, err := redisClient.Get(ctx, key).Result()
-	if err != nil {
-		if errors.Is(err, redis.Nil) {
-			zlog.Info("该key不存在")
-			return "", nil
-		}
-		return "", err
-	}
-	return value, nil
+	return redisClient.Set(ctx, key, value, timeout).Err()
 }
 
 func GetKeyNilIsErr(key string) (string, error) {
-	value, err := redisClient.Get(ctx, key).Result()
-	if err != nil {
-		return "", err
-	}
-	return value, nil
+	return redisClient.Get(ctx, key).Result()
 }
 
 func GetKeyWithPrefixNilIsErr(prefix string) (string, error) {
@@ -85,77 +66,25 @@ func GetKeyWithPrefixNilIsErr(prefix string) (string, error) {
 
 }
 
-func DelKeyIfExists(key string) error {
-	exists, err := redisClient.Exists(ctx, key).Result()
-	if err != nil {
-		return err
-	}
-	if exists == 1 { // 键存在
-		delErr := redisClient.Del(ctx, key).Err()
-		if delErr != nil {
-			return delErr
-		}
-	}
-	// 无论键是否存在，都不返回错误
-	return nil
-}
-
 func DelKeysWithPattern(pattern string) error {
-	var keys []string
-	var err error
-
 	for {
-		// 使用 Keys 命令迭代匹配的键
-		keys, err = redisClient.Keys(ctx, pattern).Result()
+		keys, err := redisClient.Keys(ctx, pattern).Result()
 		if err != nil {
 			return err
 		}
 
-		// 如果没有更多的键，则跳出循环
 		if len(keys) == 0 {
 			log.Println("没有找到对应key")
-			break
+			return nil
 		}
 
-		// 删除找到的键
-		if len(keys) > 0 {
-			_, err = redisClient.Del(ctx, keys...).Result()
-			if err != nil {
-				return err
-			}
-			log.Println("成功删除相关对应key", keys)
+		if err := redisClient.Del(ctx, keys...).Err(); err != nil {
+			return err
 		}
+		log.Println("成功删除相关对应key", keys)
 	}
-
-	return nil
 }
 
 func DelKeysWithPrefix(prefix string) error {
-	var keys []string
-	var err error
-
-	for {
-		// 使用 Keys 命令迭代匹配的键
-		keys, err = redisClient.Keys(ctx, prefix+"*").Result()
-		if err != nil {
-			return err
-		}
-
-		// 如果没有更多的键，则跳出循环
-		if len(keys) == 0 {
-			log.Println("没有找到相关前缀key")
-			break
-		}
-
-		// 删除找到的键
-		if len(keys) > 0 {
-			_, err = redisClient.Del(ctx, keys...).Result()
-			if err != nil {
-				return err
-			}
-			log.Println("成功删除相关前缀key", keys)
-		}
-	}
-
-	return nil
+	return DelKeysWithPattern(prefix + "*")
 }

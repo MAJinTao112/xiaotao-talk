@@ -38,15 +38,17 @@ U_RPC_TEST_001
 U_RPC_TEST_002
 ```
 
-先确认端到端用例通过：
+先在隔离的本机 `*_auth_test` 数据库上确认端到端用例通过：
 
 ```bash
-go test -count=1 -tags=integration ./test/e2e -v
+XIAOTAO_E2E_URL=https://127.0.0.1:8000 go test -count=1 -tags=integration ./test/e2e -v
 ```
 
 ## 1. HTTP 完整链路
 
 同时轮询用户、联系人、群组、会话和消息五类只读接口：
+
+运行前在本地环境设置 `XIAOTAO_LOAD_PHONE`、`XIAOTAO_LOAD_PASSWORD`，并用 `-user` 指定该测试账号的 UUID。默认场景中的群组列表接口需要测试管理员权限。
 
 ```bash
 go run ./test/load/http \
@@ -82,6 +84,8 @@ go run ./test/load/http \
 
 该测试绕过 HTTPS 和 Gin，直接测 T-RPC-Go、etcd、RPC 服务端和存储层：
 
+使用与本机测试 RPC 进程相同的签名密钥（见项目 README），不能直接调用生产 RPC 服务。
+
 ```bash
 go run ./test/load/rpc \
   -c 50 \
@@ -116,6 +120,7 @@ go run ./test/load/websocket \
   -settle 3s \
   -ack-timeout 5s \
   -url wss://127.0.0.1:8000/wss \
+  -accounts /path/to/local-test-accounts.json \
   -receiver U_RPC_TEST_002 \
   -payload-bytes 128 \
   -output test/load/results/ws-c50-r1.json
@@ -123,12 +128,7 @@ go run ./test/load/websocket \
 
 `message_roundtrip` 延迟从客户端发送开始，到消息经过 Kafka/Channel、数据库落库并由 WebSocket 回显为止。
 
-工具会生成唯一发送者 ID，例如：
-
-```text
-U_LOAD_000000
-U_LOAD_000001
-```
+账号文件为 JSON 数组，每项含 `telephone` 和 `password`，只放本地，不提交。每个连接需要一个不同的测试账号，并已和接收方建立好友关系；工具会先登录并打开实际会话。大量连接的登录准备阶段会受 IP 登录限流约束。
 
 消息内容包含本轮前缀：
 

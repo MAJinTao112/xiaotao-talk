@@ -1,11 +1,13 @@
 package gorm
 
 import (
+	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
 	redis "github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
+	"time"
 	"xiaotao-talk/internal/dao"
 	"xiaotao-talk/internal/dto/request"
 	"xiaotao-talk/internal/dto/respond"
@@ -16,8 +18,6 @@ import (
 	"xiaotao-talk/pkg/enum/user_info/user_status_enum"
 	"xiaotao-talk/pkg/util/random"
 	"xiaotao-talk/pkg/zlog"
-	"strings"
-	"time"
 
 	"golang.org/x/crypto/bcrypt"
 )
@@ -42,26 +42,14 @@ func (u *userInfoService) Login(loginReq request.LoginRequest) (string, *respond
 	res := dao.GormDB.First(&user, "telephone = ?", loginReq.Telephone)
 	if res.Error != nil {
 		if errors.Is(res.Error, gorm.ErrRecordNotFound) {
-			message := "用户不存在，请注册"
-			zlog.Error(message)
-			return message, nil, -2
+			return "账号或密码错误", nil, -2
 		}
 		zlog.Error(res.Error.Error())
 		return constants.SYSTEM_ERROR, nil, -1
 	}
-	passwordMatches := bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password)) == nil
-	if !strings.HasPrefix(user.Password, "$2") {
-		passwordMatches = user.Password == password
-		if passwordMatches {
-			if passwordHash, err := bcrypt.GenerateFromPassword([]byte(password), bcrypt.DefaultCost); err == nil {
-				_ = dao.GormDB.Model(&user).Update("password", string(passwordHash)).Error
-			}
-		}
-	}
-	if !passwordMatches {
-		message := "密码不正确，请重试"
-		zlog.Error(message)
-		return message, nil, -2
+	if user.Status != user_status_enum.NORMAL ||
+		bcrypt.CompareHashAndPassword([]byte(user.Password), []byte(password)) != nil {
+		return "账号或密码错误", nil, -2
 	}
 
 	loginRsp := &respond.LoginRespond{
@@ -99,21 +87,11 @@ func (u *userInfoService) SmsLogin(req request.SmsLoginRequest) (string, *respon
 		return constants.SYSTEM_ERROR, nil, -1
 	}
 
-	key := "auth_code_" + req.Telephone
-	code, err := myredis.GetKey(key)
-	if err != nil {
-		zlog.Error(err.Error())
-		return constants.SYSTEM_ERROR, nil, -1
+	if user.Status != user_status_enum.NORMAL {
+		return "账号已禁用", nil, -2
 	}
-	if code == "" || code != req.SmsCode {
-		message := "验证码不正确，请重试"
-		zlog.Info(message)
-		return message, nil, -2
-	} else {
-		if err := myredis.DelKeyIfExists(key); err != nil {
-			zlog.Error(err.Error())
-			return constants.SYSTEM_ERROR, nil, -1
-		}
+	if message, code := verifySMSCode(req.Telephone, req.SmsCode); code != 0 {
+		return message, nil, code
 	}
 
 	loginRsp := &respond.LoginRespond{
@@ -160,24 +138,11 @@ func (u *userInfoService) Register(registerReq request.RegisterRequest) (string,
 	if registerReq.Telephone == "" || registerReq.Nickname == "" || registerReq.Password == "" || registerReq.SmsCode == "" {
 		return "注册信息不完整", nil, -2
 	}
-	if len(registerReq.Password) > 18 {
-		return "密码不能超过18个字符", nil, -2
+	if !validNewPassword(registerReq.Password) {
+		return "密码须至少 8 字节且不超过 72 字节", nil, -2
 	}
-	key := "auth_code_" + registerReq.Telephone
-	code, err := myredis.GetKey(key)
-	if err != nil {
-		zlog.Error(err.Error())
-		return constants.SYSTEM_ERROR, nil, -1
-	}
-	if code == "" || code != registerReq.SmsCode {
-		message := "验证码不正确，请重试"
-		zlog.Info(message)
-		return message, nil, -2
-	} else {
-		if err := myredis.DelKeyIfExists(key); err != nil {
-			zlog.Error(err.Error())
-			return constants.SYSTEM_ERROR, nil, -1
-		}
+	if message, code := verifySMSCode(registerReq.Telephone, registerReq.SmsCode); code != 0 {
+		return message, nil, code
 	}
 	// 不用校验手机号，前端校验
 	// 判断电话是否已经被注册过了
@@ -220,6 +185,48 @@ func (u *userInfoService) Register(registerReq request.RegisterRequest) (string,
 	registerRsp.CreatedAt = fmt.Sprintf("%d.%d.%d", year, month, day)
 
 	return "注册成功", registerRsp, 0
+}
+
+func validNewPassword(password string) bool {
+	return len(password) >= 8 && len(password) <= 72
+}
+
+func verifySMSCode(telephone, code string) (string, int) {
+	if len(code) != 6 {
+		return "验证码不正确或已过期", -2
+	}
+	ok, err := myredis.ConsumeCode(telephone, code)
+	if err != nil {
+		return constants.SYSTEM_ERROR, -1
+	}
+	if !ok {
+		return "验证码不正确或已过期", -2
+	}
+	return "", 0
+}
+
+func (u *userInfoService) ResetPassword(req request.ResetPasswordRequest) (string, string, int) {
+	if !validNewPassword(req.Password) {
+		return "密码须至少 8 字节且不超过 72 字节", "", -2
+	}
+	if message, code := verifySMSCode(req.Telephone, req.SmsCode); code != 0 {
+		return message, "", code
+	}
+	var user model.UserInfo
+	if err := dao.GormDB.First(&user, "telephone = ? and status = ?", req.Telephone, user_status_enum.NORMAL).Error; err != nil {
+		return "无法重置该账号密码", "", -2
+	}
+	hash, err := bcrypt.GenerateFromPassword([]byte(req.Password), bcrypt.DefaultCost)
+	if err != nil {
+		return constants.SYSTEM_ERROR, "", -1
+	}
+	if err := (myredis.Sessions{}).Remove(context.Background(), user.Uuid, ""); err != nil {
+		return constants.SYSTEM_ERROR, "", -1
+	}
+	if err := dao.GormDB.Model(&user).Update("password", string(hash)).Error; err != nil {
+		return constants.SYSTEM_ERROR, "", -1
+	}
+	return "密码已重置，请重新登录", user.Uuid, 0
 }
 
 // UpdateUserInfo 修改用户信息
@@ -291,6 +298,11 @@ func (u *userInfoService) AbleUsers(uuidList []string) (string, int) {
 		return constants.SYSTEM_ERROR, -1
 	}
 	for _, user := range users {
+		if user.Status != user_status_enum.NORMAL {
+			if err := (myredis.Sessions{}).Remove(context.Background(), user.Uuid, ""); err != nil {
+				return constants.SYSTEM_ERROR, -1
+			}
+		}
 		user.Status = user_status_enum.NORMAL
 		if res := dao.GormDB.Save(&user); res.Error != nil {
 			zlog.Error(res.Error.Error())
@@ -315,6 +327,9 @@ func (u *userInfoService) DisableUsers(uuidList []string) (string, int) {
 			return constants.SYSTEM_ERROR, -1
 		}
 		var sessionList []model.Session
+		if err := (myredis.Sessions{}).Remove(context.Background(), user.Uuid, ""); err != nil {
+			return constants.SYSTEM_ERROR, -1
+		}
 		if res := dao.GormDB.Where("send_id = ? or receive_id = ?", user.Uuid, user.Uuid).Find(&sessionList); res.Error != nil {
 			zlog.Error(res.Error.Error())
 			return constants.SYSTEM_ERROR, -1
@@ -346,6 +361,9 @@ func (u *userInfoService) DeleteUsers(uuidList []string) (string, int) {
 		user.DeletedAt.Time = time.Now()
 		if res := dao.GormDB.Save(&user); res.Error != nil {
 			zlog.Error(res.Error.Error())
+			return constants.SYSTEM_ERROR, -1
+		}
+		if err := (myredis.Sessions{}).Remove(context.Background(), user.Uuid, ""); err != nil {
 			return constants.SYSTEM_ERROR, -1
 		}
 

@@ -1,39 +1,18 @@
 package v1
 
 import (
-	"github.com/gin-gonic/gin"
-	"xiaotao-talk/internal/dto/request"
-	"xiaotao-talk/internal/service/chat"
-	"xiaotao-talk/pkg/constants"
-	"xiaotao-talk/pkg/zlog"
 	"net/http"
+
+	"github.com/gin-gonic/gin"
+	"xiaotao-talk/internal/auth"
+	"xiaotao-talk/internal/service/chat"
 )
 
-// WsLogin wss登录 Get
 func WsLogin(c *gin.Context) {
-	clientId := c.Query("client_id")
-	if clientId == "" {
-		zlog.Error("clientId获取失败")
-		c.JSON(http.StatusOK, gin.H{
-			"code":    400,
-			"message": "clientId获取失败",
-		})
+	if !OriginAllowed(c.Request) {
+		authError(c, http.StatusForbidden)
 		return
 	}
-	chat.NewClientInit(c, clientId)
-}
-
-// WsLogout wss登出
-func WsLogout(c *gin.Context) {
-	var req request.WsLogoutRequest
-	if err := c.BindJSON(&req); err != nil {
-		zlog.Error(err.Error())
-		c.JSON(http.StatusOK, gin.H{
-			"code":    500,
-			"message": constants.SYSTEM_ERROR,
-		})
-		return
-	}
-	message, ret := chat.ClientLogout(req.OwnerId)
-	JsonBack(c, message, ret, nil)
+	claims := c.MustGet(claimsKey).(*auth.Claims)
+	chat.NewClientInit(c, claims, loginSessions)
 }

@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
+	"log"
+	"time"
 	"xiaotao-talk/internal/dao"
 	"xiaotao-talk/internal/dto/request"
 	"xiaotao-talk/internal/dto/respond"
@@ -17,8 +19,6 @@ import (
 	"xiaotao-talk/pkg/enum/group_info/group_status_enum"
 	"xiaotao-talk/pkg/util/random"
 	"xiaotao-talk/pkg/zlog"
-	"log"
-	"time"
 )
 
 type groupInfoService struct {
@@ -356,14 +356,10 @@ func (g *groupInfoService) DeleteGroups(uuidList []string) (string, int) {
 			}
 		}
 	}
-	if err := myredis.DelKeysWithPrefix("contact_mygroup_list"); err != nil {
-		zlog.Error(err.Error())
-	}
-	if err := myredis.DelKeysWithPrefix("group_session_list"); err != nil {
-		zlog.Error(err.Error())
-	}
-	if err := myredis.DelKeysWithPrefix("group_session_list"); err != nil {
-		zlog.Error(err.Error())
+	for _, prefix := range []string{"contact_mygroup_list", "group_session_list", "my_joined_group_list"} {
+		if err := myredis.DelKeysWithPrefix(prefix); err != nil {
+			zlog.Error(err.Error())
+		}
 	}
 	return "解散/删除群聊成功", 0
 }

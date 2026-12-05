@@ -1,6 +1,10 @@
 package sms
 
 import (
+	"crypto/rand"
+	"fmt"
+	"math/big"
+
 	openapi "github.com/alibabacloud-go/darabonba-openapi/v2/client"
 	dysmsapi20170525 "github.com/alibabacloud-go/dysmsapi-20170525/v4/client"
 	util "github.com/alibabacloud-go/tea-utils/v2/service"
@@ -8,10 +12,7 @@ import (
 	"xiaotao-talk/internal/config"
 	"xiaotao-talk/internal/service/redis"
 	"xiaotao-talk/pkg/constants"
-	"xiaotao-talk/pkg/util/random"
 	"xiaotao-talk/pkg/zlog"
-	"strconv"
-	"time"
 )
 
 var smsClient *dysmsapi20170525.Client
@@ -42,25 +43,22 @@ func VerificationCode(telephone string) (string, int) {
 		zlog.Error(err.Error())
 		return constants.SYSTEM_ERROR, -1
 	}
-	key := "auth_code_" + telephone
-	code, err := redis.GetKey(key)
+	number, err := rand.Int(rand.Reader, big.NewInt(1000000))
 	if err != nil {
 		zlog.Error(err.Error())
 		return constants.SYSTEM_ERROR, -1
 	}
 
-	if code != "" {
+	code := fmt.Sprintf("%06d", number.Int64())
+	saved, err := redis.SaveCode(telephone, code)
+	if err != nil {
+		return constants.SYSTEM_ERROR, -1
+	}
+	if !saved {
 		// 直接返回，验证码还没过期，用户应该去输验证码
 		message := "目前还不能发送验证码，请输入已发送的验证码"
 		zlog.Info(message)
 		return message, -2
-	}
-	// 验证码过期，重新生成
-	code = strconv.Itoa(random.GetRandomInt(6))
-	err = redis.SetKeyEx(key, code, time.Minute) // 1分钟有效
-	if err != nil {
-		zlog.Error(err.Error())
-		return constants.SYSTEM_ERROR, -1
 	}
 	sendSmsRequest := &dysmsapi20170525.SendSmsRequest{
 		SignName:      tea.String("阿里云短信测试"),
@@ -72,10 +70,10 @@ func VerificationCode(telephone string) (string, int) {
 	runtime := &util.RuntimeOptions{}
 	// 目前使用的是测试专用签名，签名必须是“阿里云短信测试”，模板code为“SMS_154950909”
 	rsp, err := client.SendSmsWithOptions(sendSmsRequest, runtime)
-	if err != nil {
-		zlog.Error(err.Error())
+	if err != nil || rsp == nil || rsp.Body == nil || tea.StringValue(rsp.Body.Code) != "OK" {
+		_, _ = redis.ConsumeCode(telephone, code)
+		zlog.Warn("SMS provider rejected the verification request")
 		return constants.SYSTEM_ERROR, -1
 	}
-	zlog.Info(*util.ToJSONString(rsp))
 	return "验证码发送成功，请及时在对应电话查收短信", 0
 }

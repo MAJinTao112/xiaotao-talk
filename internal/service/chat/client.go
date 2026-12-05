@@ -3,6 +3,15 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"sync"
+	"time"
+
+	"github.com/gin-gonic/gin"
+	"github.com/gorilla/websocket"
+	"github.com/segmentio/kafka-go"
+	"xiaotao-talk/internal/access"
+	"xiaotao-talk/internal/auth"
+	"xiaotao-talk/internal/config"
 	"xiaotao-talk/internal/dao"
 	"xiaotao-talk/internal/dto/request"
 	"xiaotao-talk/internal/model"
@@ -10,14 +19,6 @@ import (
 	"xiaotao-talk/pkg/constants"
 	"xiaotao-talk/pkg/enum/message/message_status_enum"
 	"xiaotao-talk/pkg/zlog"
-	"log"
-	"net/http"
-	"sync"
-
-	"github.com/gin-gonic/gin"
-	"github.com/gorilla/websocket"
-	"github.com/segmentio/kafka-go"
-	"xiaotao-talk/internal/config"
 )
 
 type MessageBack struct {
@@ -29,148 +30,184 @@ type Client struct {
 	Conn      *websocket.Conn
 	Uuid      string
 	Mode      string
-	SendBack  chan *MessageBack // 给前端
+	SendBack  chan *MessageBack
 	Done      chan struct{}
 	closeOnce sync.Once
+	claims    *auth.Claims
+	sessions  *auth.Manager
 }
 
-var upgrader = websocket.Upgrader{
-	ReadBufferSize:  2048,
-	WriteBufferSize: 2048,
-	// 检查连接的Origin头
-	CheckOrigin: func(r *http.Request) bool {
-		return true
-	},
-}
+var upgrader = websocket.Upgrader{ReadBufferSize: 2048, WriteBufferSize: 2048}
 
-var ctx = context.Background()
+const (
+	pingPeriod = 20 * time.Second
+	pongWait   = 45 * time.Second
+	writeWait  = 5 * time.Second
+)
 
-// Read 读取 WebSocket 消息并写入 Kafka。
 func (c *Client) Read() {
-	zlog.Info("ws read goroutine start")
-	defer func() {
-		if c.Mode == "channel" {
-			ChatServer.RemoveClientIfMatch(c)
-		} else {
-			KafkaChatServer.RemoveClientIfMatch(c)
-		}
-		c.Close()
-	}()
+	defer c.Close()
+	c.Conn.SetReadLimit(64 << 10)
+	_ = c.Conn.SetReadDeadline(time.Now().Add(pongWait))
+	c.Conn.SetPongHandler(func(string) error { return c.Conn.SetReadDeadline(time.Now().Add(pongWait)) })
 	for {
-		// 阻塞有一定隐患，因为下面要处理缓冲的逻辑，但是可以先不做优化，问题不大
-		_, jsonMessage, err := c.Conn.ReadMessage() // 阻塞状态
+		kind, data, err := c.Conn.ReadMessage()
 		if err != nil {
-			zlog.Error(err.Error())
-			return // 直接断开websocket
-		} else {
-			var message = request.ChatMessageRequest{}
-			if err := json.Unmarshal(jsonMessage, &message); err != nil {
-				zlog.Error(err.Error())
-				continue
-			}
-			log.Println("接受到消息为: ", jsonMessage)
-			if c.Mode == "channel" {
-				ChatServer.SendMessageToTransmit(jsonMessage)
-			} else {
-				messageKey := message.SessionId
-				if messageKey == "" {
-					messageKey = message.ReceiveId
-				}
-				if err := myKafka.KafkaService.ChatWriter.WriteMessages(ctx, kafka.Message{
-					Key:   []byte(messageKey),
-					Value: jsonMessage,
-				}); err != nil {
-					zlog.Error(err.Error())
-					continue
-				}
-			}
-			zlog.Info("已发送消息：" + string(jsonMessage))
+			return
+		}
+		if kind != websocket.TextMessage {
+			continue
+		}
+		var input request.ChatMessageRequest
+		if json.Unmarshal(data, &input) != nil {
+			continue
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		valid := c.sessions.Check(ctx, c.claims) == nil
+		if valid {
+			c.receive(ctx, input)
+		}
+		cancel()
+		if !valid {
+			c.closeAuth()
+			return
 		}
 	}
 }
 
-// 从send通道读取消息发送给websocket
+func (c *Client) receive(ctx context.Context, input request.ChatMessageRequest) {
+	actor, err := access.User(ctx, c.Uuid)
+	if err != nil {
+		c.Close()
+		return
+	}
+	if input.SendId != "" && input.SendId != actor.Uuid {
+		return
+	}
+	if input.ReceiveId == "" || access.Session(ctx, actor.Uuid, input.SessionId, input.ReceiveId) != nil ||
+		access.Conversation(ctx, actor.Uuid, input.ReceiveId) != nil {
+		return
+	}
+	input.SendId, input.SendName, input.SendAvatar = actor.Uuid, actor.Nickname, actor.Avatar
+	data, err := json.Marshal(input)
+	if err != nil {
+		return
+	}
+	if c.Mode == "channel" {
+		select {
+		case ChatServer.Transmit <- data:
+		case <-ctx.Done():
+		case <-c.Done:
+		}
+		return
+	}
+	if err := myKafka.KafkaService.ChatWriter.WriteMessages(ctx, kafka.Message{
+		Key: []byte(input.SessionId), Value: data,
+	}); err != nil {
+		zlog.Warn("could not publish chat message")
+	}
+}
+
 func (c *Client) Write() {
-	zlog.Info("ws write goroutine start")
+	defer c.Close()
+	ping := time.NewTicker(pingPeriod)
+	defer ping.Stop()
+	expiry := time.NewTimer(time.Until(c.claims.ExpiresAt.Time))
+	defer expiry.Stop()
 	for {
-		var messageBack *MessageBack
 		select {
 		case <-c.Done:
 			return
-		case messageBack = <-c.SendBack:
-		}
-		// 通过 WebSocket 发送消息
-		err := c.Conn.WriteMessage(websocket.TextMessage, messageBack.Message)
-		if err != nil {
-			zlog.Error(err.Error())
-			return // 直接断开websocket
-		}
-		// 说明顺利发送，修改状态为已发送
-		if res := dao.GormDB.Model(&model.Message{}).Where("uuid = ?", messageBack.Uuid).Update("status", message_status_enum.Sent); res.Error != nil {
-			zlog.Error(res.Error.Error())
+		case <-expiry.C:
+			c.closeAuth()
+			return
+		case <-ping.C:
+			if !c.sessionActive() {
+				c.closeAuth()
+				return
+			}
+			if c.Conn.WriteControl(websocket.PingMessage, nil, time.Now().Add(writeWait)) != nil {
+				return
+			}
+		case outbound := <-c.SendBack:
+			if !c.sessionActive() {
+				c.closeAuth()
+				return
+			}
+			_ = c.Conn.SetWriteDeadline(time.Now().Add(writeWait))
+			if err := c.Conn.WriteMessage(websocket.TextMessage, outbound.Message); err != nil {
+				return
+			}
+			if err := dao.GormDB.Model(&model.Message{}).Where("uuid = ?", outbound.Uuid).
+				Update("status", message_status_enum.Sent).Error; err != nil {
+				zlog.Warn("could not update message send status")
+			}
 		}
 	}
+}
+
+func (c *Client) sessionActive() bool {
+	ctx, cancel := context.WithTimeout(context.Background(), writeWait)
+	defer cancel()
+	return c.sessions.Check(ctx, c.claims) == nil
 }
 
 func (c *Client) Close() {
 	c.closeOnce.Do(func() {
+		onlineClients.removeIfMatch(c)
 		close(c.Done)
-		if err := c.Conn.Close(); err != nil {
-			zlog.Error(err.Error())
-		}
+		_ = c.Conn.Close()
 	})
+}
+
+func (c *Client) closeAuth() {
+	_ = c.Conn.WriteControl(websocket.CloseMessage,
+		websocket.FormatCloseMessage(websocket.ClosePolicyViolation, "login expired"), time.Now().Add(time.Second))
+	c.Close()
 }
 
 func (c *Client) Send(message *MessageBack) {
 	select {
 	case <-c.Done:
-		return
 	case c.SendBack <- message:
-		return
+	default:
+		c.Close()
 	}
 }
 
-// NewClientInit 当接受到前端有登录消息时，会调用该函数
-func NewClientInit(c *gin.Context, clientId string) {
-	mode := config.GetConfig().KafkaConfig.MessageMode
+// Register only after the caller has authenticated the handshake and origin.
+func NewClientInit(c *gin.Context, claims *auth.Claims, sessions *auth.Manager) {
 	conn, err := upgrader.Upgrade(c.Writer, c.Request, nil)
 	if err != nil {
-		zlog.Error(err.Error())
 		return
 	}
 	client := &Client{
-		Conn:     conn,
-		Uuid:     clientId,
-		Mode:     mode,
-		SendBack: make(chan *MessageBack, constants.CHANNEL_SIZE),
-		Done:     make(chan struct{}),
+		Conn: conn, Uuid: claims.Subject, Mode: config.GetConfig().KafkaConfig.MessageMode,
+		SendBack: make(chan *MessageBack, constants.CHANNEL_SIZE), Done: make(chan struct{}),
+		claims: claims, sessions: sessions,
 	}
-	if mode == "channel" {
-		ChatServer.SendClientToLogin(client)
-	} else {
-		KafkaChatServer.SendClientToLogin(client)
+	// Close the race between session revocation and the handshake.
+	if !client.sessionActive() {
+		client.closeAuth()
+		return
+	}
+	onlineClients.add(client)
+	if !client.sessionActive() {
+		client.closeAuth()
+		return
 	}
 	go client.Read()
 	go client.Write()
-	zlog.Info("ws连接成功")
 }
 
-// ClientLogout 当接受到前端有登出消息时，会调用该函数
-func ClientLogout(clientId string) (string, int) {
-	mode := config.GetConfig().KafkaConfig.MessageMode
-	var client *Client
-	if mode == "channel" {
-		client = ChatServer.GetClient(clientId)
-	} else {
-		client = KafkaChatServer.GetClient(clientId)
+func CloseSession(userID, sessionID string) {
+	if client := onlineClients.GetClient(userID); client != nil && (sessionID == "" || client.claims.ID == sessionID) {
+		client.closeAuth()
 	}
-	if client != nil {
-		if mode == "channel" {
-			ChatServer.SendClientToLogout(client)
-		} else {
-			KafkaChatServer.SendClientToLogout(client)
-		}
-		client.Close()
+}
+
+func CloseOtherSession(userID, sessionID string) {
+	if client := onlineClients.GetClient(userID); client != nil && client.claims.ID != sessionID && !client.sessionActive() {
+		client.closeAuth()
 	}
-	return "退出成功", 0
 }

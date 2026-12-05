@@ -1,3 +1,22 @@
+<script setup>
+import { reactive } from 'vue'
+import { useRouter } from 'vue-router'
+import { ElMessage } from 'element-plus'
+import { useAccountForm } from '@/composables/useAccountForm'
+import AuthShell from '@/components/AuthShell.vue'
+
+const router = useRouter()
+const loginData = reactive({ telephone: '', password: '' })
+const { submit } = useAccountForm()
+const handleRegister = () => router.push({ name: 'Register' })
+const handleSmsLogin = () => router.push({ name: 'smsLogin' })
+
+function handleLogin() {
+  if (!loginData.password) return ElMessage.warning('请输入密码')
+  return submit('/login', loginData, true)
+}
+</script>
+
 <template>
   <AuthShell eyebrow="登录账号" title="密码登录" description="登录后继续你的对话。">
     <el-form :model="loginData" label-position="top" class="auth-form" @submit.prevent="handleLogin">
@@ -17,100 +36,3 @@
     </template>
   </AuthShell>
 </template>
-
-<script>
-import { reactive, toRefs } from "vue";
-import axios from "axios";
-import { useRouter } from "vue-router";
-import { ElMessage } from "element-plus";
-import { useStore } from "vuex";
-import AuthShell from "@/components/AuthShell.vue";
-export default {
-  name: "LoginView",
-  components: { AuthShell },
-  setup() {
-    const data = reactive({
-      loginData: {
-        telephone: "",
-        password: "",
-      },
-    });
-    const router = useRouter();
-    const store = useStore();
-    const handleLogin = async () => {
-      try {
-        if (!data.loginData.telephone || !data.loginData.password) {
-          ElMessage.error("请填写完整登录信息。");
-          return;
-        }
-        if (!checkTelephoneValid()) {
-          ElMessage.error("请输入有效的 11 位账号。");
-          return;
-        }
-	console.log(store.state.backendUrl, store.state.wsUrl);
-        const response = await axios.post(
-          store.state.backendUrl + "/login",
-          data.loginData
-        );
-        console.log(response);
-        if (response.data.code == 200) {
-          if (response.data.data.status == 1) {
-            ElMessage.error("该账号已被封禁，请联系管理员。");
-            return;
-          }
-          try {
-            ElMessage.success(response.data.message);
-            if (!response.data.data.avatar.startsWith("http")) {
-              response.data.data.avatar =
-                store.state.backendUrl + response.data.data.avatar;
-            }
-            store.commit("setUserInfo", response.data.data);
-            // 准备创建websocket连接
-            const wsUrl =
-              store.state.wsUrl + "/wss?client_id=" + response.data.data.uuid;
-            console.log(wsUrl);
-            store.state.socket = new WebSocket(wsUrl);
-            store.state.socket.onopen = () => {
-              console.log("WebSocket连接已打开");
-            };
-            store.state.socket.onmessage = (message) => {
-              console.log("收到消息：", message.data);
-            };
-            store.state.socket.onclose = () => {
-              console.log("WebSocket连接已关闭");
-            };
-            store.state.socket.onerror = () => {
-              console.log("WebSocket连接发生错误");
-            };
-            router.push("/chat/sessionlist");
-          } catch (error) {
-            console.log(error);
-          }
-        } else {
-          ElMessage.error(response.data.message);
-        }
-      } catch (error) {
-        ElMessage.error(error);
-      }
-    };
-    const checkTelephoneValid = () => {
-      const regex = /^1[3456789]\d{9}$/;
-      return regex.test(data.loginData.telephone);
-    };
-    const handleRegister = () => {
-      router.push("/register");
-    };
-    const handleSmsLogin = () => {
-      router.push("/smsLogin");
-    };
-
-    return {
-      ...toRefs(data),
-      router,
-      handleLogin,
-      handleRegister,
-      handleSmsLogin,
-    };
-  },
-};
-</script>

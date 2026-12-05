@@ -55,13 +55,7 @@ RPC 是强依赖：网关启动时必须连接 etcd，调用失败不会静默�
 
 ## 本地启动
 
-两个仓库应位于同一目录：
-
-```text
-GolandProjects/
-├── xiaotao-talk/
-└── T-RPC-Go/
-```
+Go 会通过 `go.mod` 下载已发布的框架版本。网关和 RPC 服务使用 [README 中的同一份本地签名密钥](../README.md#goland-本地开发)。
 
 ```bash
 # 1. 基础设施
@@ -82,10 +76,10 @@ go run ./cmd/gateway
 # 确认五个服务已注册
 docker compose -f deploy/docker-compose.dev.yml exec -T etcd etcdctl get /T-RPC-Go/services/ --prefix
 
-# 验证 HTTP → RPC → MySQL/Redis
+# 确认受保护接口未登录返回 401；登录后用浏览器访问同一接口
 curl -k https://127.0.0.1:8000/user/getUserInfo \
   -H 'Content-Type: application/json' \
-  -d '{"uuid":"U_RPC_TEST_001"}'
+  -d '{}'
 
 # 确认 Kafka Topic 与 3 个分区
 docker compose -f deploy/docker-compose.dev.yml exec -T kafka /opt/kafka/bin/kafka-topics.sh \
@@ -93,8 +87,9 @@ docker compose -f deploy/docker-compose.dev.yml exec -T kafka /opt/kafka/bin/kaf
   --describe --topic chat_message
 
 # RPC 五领域 + WebSocket/Kafka/落库/回显自动化集成测试
-# 需要数据库中存在 U_RPC_TEST_001，并保持上述两个 Go 进程运行
-go test -tags=integration ./test/e2e -v
+# 仅使用隔离的本机 *_auth_test 数据库，测试会创建临时账号和消息
+XIAOTAO_TALK_CONFIG=/path/to/isolated-test.toml XIAOTAO_E2E_URL=https://127.0.0.1:8000 \
+  go test -tags=integration ./test/e2e -v
 ```
 
 将 `configs/config_local.toml` 的 `messageMode` 分别设置为 `channel` 和 `kafka` 后重启网关，可用同一条集成测试验证两套传输。消息落库、Redis 缓存、单聊/群聊推送和 WebRTC 信令处理统一位于 `internal/service/chat/message_processor.go`。
@@ -116,6 +111,6 @@ go test -tags=integration ./test/e2e -v
 
 ## 当前边界
 
-- RPC 暂无 TLS、鉴权、链路追踪和代码生成。
+- RPC 使用网关请求签名，传输层仍未启用 TLS；只能在受控内网使用。暂不支持链路追踪和代码生成。
 - Kafka 消费尚未实现 DLQ、幂等键与数据库/Kafka 事务。
 - 多网关实例需要额外的用户在线路由或独立推送服务，避免消息被不持有目标 WebSocket 的实例消费。

@@ -1,3 +1,25 @@
+<script setup>
+import { computed } from 'vue'
+import { useRouter } from 'vue-router'
+import { useStore } from 'vuex'
+import { ElMessage } from 'element-plus'
+import TalkBrand from './TalkBrand.vue'
+
+const router = useRouter()
+const store = useStore()
+const userInfo = computed(() => store.state.userInfo)
+const handleToManager = () => router.push({ name: 'Manager' })
+
+async function logout() {
+  try {
+    await store.dispatch('logout')
+    ElMessage.success('已退出登录')
+  } catch (error) {
+    if (error.response?.status !== 401) ElMessage.error('退出失败，请重试')
+  }
+}
+</script>
+
 <template>
   <nav class="navigation-bar" aria-label="主导航">
     <div class="up-bar">
@@ -78,46 +100,3 @@
     </div>
   </nav>
 </template>
-
-<script>
-import { useRouter } from "vue-router";
-import { useStore } from "vuex";
-import { ElMessage } from "element-plus";
-import { computed } from "vue";
-import axios from "axios";
-import TalkBrand from "./TalkBrand.vue";
-export default {
-  name: "NavigationModal",
-  components: { TalkBrand },
-  setup() {
-    const router = useRouter();
-    const store = useStore();
-    const userInfo = computed(() => store.state.userInfo);
-
-    const handleToManager = () => {
-      router.push("/manager");
-    };
-    const logout = async () => {
-      const req = {
-        owner_id: userInfo.value.uuid,
-      };
-      store.commit("cleanUserInfo");
-      const rsp = await axios.post(
-        store.state.backendUrl + "/user/wsLogout",
-        req
-      );
-      if (rsp.data.code == 200) {
-        router.push("/login");
-        ElMessage.success(rsp.data.message);
-      } else {
-        ElMessage.error(rsp.data.message);
-      }
-    };
-    return {
-      userInfo,
-      logout,
-      handleToManager,
-    };
-  },
-};
-</script>
