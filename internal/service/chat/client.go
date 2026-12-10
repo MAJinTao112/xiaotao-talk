@@ -3,21 +3,22 @@ package chat
 import (
 	"context"
 	"encoding/json"
+	"strings"
 	"sync"
 	"time"
 
 	"github.com/gin-gonic/gin"
 	"github.com/gorilla/websocket"
 	"github.com/segmentio/kafka-go"
+	"go.uber.org/zap"
 	"xiaotao-talk/internal/access"
 	"xiaotao-talk/internal/auth"
 	"xiaotao-talk/internal/config"
-	"xiaotao-talk/internal/dao"
 	"xiaotao-talk/internal/dto/request"
 	"xiaotao-talk/internal/model"
 	myKafka "xiaotao-talk/internal/service/kafka"
 	"xiaotao-talk/pkg/constants"
-	"xiaotao-talk/pkg/enum/message/message_status_enum"
+	"xiaotao-talk/pkg/enum/message/message_type_enum"
 	"xiaotao-talk/pkg/zlog"
 )
 
@@ -88,24 +89,74 @@ func (c *Client) receive(ctx context.Context, input request.ChatMessageRequest) 
 		access.Conversation(ctx, actor.Uuid, input.ReceiveId) != nil {
 		return
 	}
+	// Strip internal-only control fields from untrusted client WebSocket frames.
+	input.Action = ""
+	input.MessageUuid = ""
+	input.UpdatedSeq = 0
 	input.SendId, input.SendName, input.SendAvatar = actor.Uuid, actor.Nickname, actor.Avatar
+	input.ClientMsgId = strings.TrimSpace(input.ClientMsgId)
+	if input.ClientMsgId == "" && (input.Type == message_type_enum.Text || input.Type == message_type_enum.Voice || input.Type == message_type_enum.File || input.Type == message_type_enum.Image) {
+		// Assign an ingress client_msg_id for legacy clients so Kafka redelivery
+		// after consumer restarts still hits (send_id, client_msg_id) idempotency.
+		input.ClientMsgId = newClientMsgID()
+	}
+	conversationKey := model.ConversationKey(input.SendId, input.ReceiveId)
+	transport := "kafka"
+	if c.Mode == "channel" {
+		transport = "channel"
+	}
+	baseFields := []zap.Field{
+		zap.String("transport", transport),
+		zap.String("send_id", input.SendId),
+		zap.String("receive_id", input.ReceiveId),
+		zap.String("session_id", input.SessionId),
+		zap.String("conversation_key", conversationKey),
+		zap.String("client_msg_id", input.ClientMsgId),
+		zap.Int8("msg_type", input.Type),
+	}
+	if err := validateChatMessageInput(input); err != nil {
+		zlog.Warn("chat message rejected before enqueue", append([]zap.Field{
+			zap.String("event", "chat_msg_rejected"),
+			zap.Error(err),
+		}, baseFields...)...)
+		return
+	}
+	zlog.Info("chat message received at gateway", append([]zap.Field{zap.String("event", "chat_msg_received")}, baseFields...)...)
+
 	data, err := json.Marshal(input)
 	if err != nil {
+		zlog.Error("chat message encode failed at gateway", append([]zap.Field{
+			zap.String("event", "chat_msg_publish_failed"),
+			zap.Error(err),
+		}, baseFields...)...)
 		return
 	}
 	if c.Mode == "channel" {
 		select {
-		case ChatServer.Transmit <- data:
+		case ChatServer.Transmit <- channelMessage{data: data}:
+			zlog.Info("chat message enqueued to channel transport", append([]zap.Field{zap.String("event", "chat_msg_published")}, baseFields...)...)
 		case <-ctx.Done():
+			zlog.Warn("chat message channel enqueue timed out", append([]zap.Field{
+				zap.String("event", "chat_msg_publish_failed"),
+				zap.Error(ctx.Err()),
+			}, baseFields...)...)
 		case <-c.Done:
+			zlog.Warn("chat message dropped because client closed before channel enqueue", append([]zap.Field{
+				zap.String("event", "chat_msg_publish_failed"),
+			}, baseFields...)...)
 		}
 		return
 	}
 	if err := myKafka.KafkaService.ChatWriter.WriteMessages(ctx, kafka.Message{
-		Key: []byte(input.SessionId), Value: data,
+		Key: []byte(conversationKey), Value: data,
 	}); err != nil {
-		zlog.Warn("could not publish chat message")
+		zlog.Warn("chat message kafka publish failed", append([]zap.Field{
+			zap.String("event", "chat_msg_publish_failed"),
+			zap.Error(err),
+		}, baseFields...)...)
+		return
 	}
+	zlog.Info("chat message published to kafka", append([]zap.Field{zap.String("event", "chat_msg_published")}, baseFields...)...)
 }
 
 func (c *Client) Write() {
@@ -138,10 +189,8 @@ func (c *Client) Write() {
 			if err := c.Conn.WriteMessage(websocket.TextMessage, outbound.Message); err != nil {
 				return
 			}
-			if err := dao.GormDB.Model(&model.Message{}).Where("uuid = ?", outbound.Uuid).
-				Update("status", message_status_enum.Sent).Error; err != nil {
-				zlog.Warn("could not update message send status")
-			}
+			// Message status (Saved) is recorded when persisted to MySQL, not on
+			// best-effort WebSocket frame write.
 		}
 	}
 }
@@ -166,12 +215,15 @@ func (c *Client) closeAuth() {
 	c.Close()
 }
 
-func (c *Client) Send(message *MessageBack) {
+func (c *Client) Send(message *MessageBack) bool {
 	select {
 	case <-c.Done:
+		return false
 	case c.SendBack <- message:
+		return true
 	default:
 		c.Close()
+		return false
 	}
 }
 
@@ -210,4 +262,40 @@ func CloseOtherSession(userID, sessionID string) {
 	if client := onlineClients.GetClient(userID); client != nil && client.claims.ID != sessionID && !client.sessionActive() {
 		client.closeAuth()
 	}
+}
+
+// publishRecallNotice waits for Kafka to acknowledge the write or for the
+// in-memory consumer to process it, so merely entering a volatile queue does
+// not retire the durable notice.
+func publishRecallNotice(ctx context.Context, notice model.RecallNotice) error {
+	envelope := request.ChatMessageRequest{
+		Action:      "recall_broadcast",
+		MessageUuid: notice.MessageUUID,
+		UpdatedSeq:  notice.UpdatedSeq,
+		SendId:      notice.SendID,
+		ReceiveId:   notice.ReceiveID,
+	}
+	data, err := json.Marshal(envelope)
+	if err != nil {
+		return err
+	}
+	if config.GetConfig().KafkaConfig.MessageMode == "channel" {
+		result := make(chan error, 1)
+		select {
+		case ChatServer.Transmit <- channelMessage{data: data, result: result}:
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+		select {
+		case err := <-result:
+			return err
+		case <-ctx.Done():
+			return ctx.Err()
+		}
+	}
+	convKey := model.ConversationKey(notice.SendID, notice.ReceiveID)
+	return myKafka.KafkaService.ChatWriter.WriteMessages(ctx, kafka.Message{
+		Key:   []byte(convKey),
+		Value: data,
+	})
 }

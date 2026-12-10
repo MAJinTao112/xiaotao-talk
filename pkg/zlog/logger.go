@@ -71,3 +71,13 @@ func Debug(message string, fields ...zap.Field) {
 	fields = append(fields, callerFields...)
 	logger.Debug(message, fields...)
 }
+
+// ReplaceLoggerForTest temporarily swaps the underlying zap.Logger in tests and
+// returns a function to restore the previous logger.
+func ReplaceLoggerForTest(replacement *zap.Logger) func() {
+	previous := logger
+	logger = replacement
+	return func() {
+		logger = previous
+	}
+}

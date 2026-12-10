@@ -91,6 +91,10 @@ func authorizeBody(ctx context.Context, actor model.UserInfo, body any) error {
 		return withSelf(&p.OwnerId, func() error {
 			return access.Session(ctx, actor.Uuid, p.SessionId, "")
 		})
+	case *request.MarkReadRequest:
+		return withSelf(&p.UserId, func() error {
+			return access.Conversation(ctx, actor.Uuid, p.TargetId)
+		})
 	case *request.GetMessageListRequest:
 		if p.UserOneId != actor.Uuid && p.UserTwoId != actor.Uuid ||
 			!strings.HasPrefix(p.UserOneId, "U") || !strings.HasPrefix(p.UserTwoId, "U") {
@@ -98,6 +102,20 @@ func authorizeBody(ctx context.Context, actor model.UserInfo, body any) error {
 		}
 	case *request.GetGroupMessageListRequest:
 		return member(p.GroupId)
+	case *request.RecallMessageRequest:
+		return self(&p.UserId)
+	case *request.CreateMomentRequest:
+		return self(&p.UserId)
+	case *request.ListMomentsRequest:
+		return self(&p.UserId)
+	case *request.MomentDetailRequest:
+		return self(&p.UserId)
+	case *request.ToggleMomentLikeRequest:
+		return self(&p.UserId)
+	case *request.CommentMomentRequest:
+		return self(&p.UserId)
+	case *request.DeleteMomentRequest:
+		return self(&p.UserId)
 	case *request.GetGroupInfoRequest, *request.GetContactInfoRequest, *request.CheckGroupAddModeRequest:
 		// Directory lookups are used before making a contact/join request.
 	default:

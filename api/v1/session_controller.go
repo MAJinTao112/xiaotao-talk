@@ -25,3 +25,7 @@ func DeleteSession(c *gin.Context) {
 func CheckOpenSessionAllowed(c *gin.Context) {
 	bindAndCallRPC(c, rpcapi.SessionService, "CheckOpenSessionAllowed", &request.CreateSessionRequest{})
 }
+
+func MarkSessionRead(c *gin.Context) {
+	bindAndCallRPC(c, rpcapi.SessionService, "MarkRead", &request.MarkReadRequest{})
+}

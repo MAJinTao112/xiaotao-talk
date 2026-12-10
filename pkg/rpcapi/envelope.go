@@ -10,6 +10,7 @@ const (
 	GroupService   = "GroupService"
 	SessionService = "SessionService"
 	MessageService = "MessageService"
+	MomentService  = "MomentService"
 
 	DispatchMethod = "Call"
 )
@@ -20,6 +21,7 @@ var ServiceNames = []string{
 	GroupService,
 	SessionService,
 	MessageService,
+	MomentService,
 }
 
 type Request struct {

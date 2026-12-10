@@ -187,19 +187,96 @@ func TestAuthenticatedChat(t *testing.T) {
 	}
 	senderSocket, recipientSocket := connect(t, a, base), connect(t, b, base)
 	content := fmt.Sprintf("auth-test-%d", time.Now().UnixNano())
-	if err := senderSocket.WriteJSON(map[string]any{"session_id": sessionID, "receive_id": recipient.Uuid, "content": content, "type": 0}); err != nil {
+	clientMsgID := fmt.Sprintf("e2e-cid-%d", time.Now().UnixNano())
+	outbound := map[string]any{
+		"session_id":    sessionID,
+		"client_msg_id": clientMsgID,
+		"receive_id":    recipient.Uuid,
+		"content":       content,
+		"type":          0,
+	}
+	if err := senderSocket.WriteJSON(outbound); err != nil {
 		t.Fatal(err)
 	}
 	_ = recipientSocket.SetReadDeadline(time.Now().Add(8 * time.Second))
 	var msg struct {
-		Sender  string `json:"send_id"`
+		Uuid        string `json:"uuid"`
+		ClientMsgId string `json:"client_msg_id"`
+		Seq         int64  `json:"seq"`
+		Status      int8   `json:"status"`
+		Sender      string `json:"send_id"`
+		Content     string `json:"content"`
+	}
+	if err := recipientSocket.ReadJSON(&msg); err != nil || msg.Sender != sender.Uuid || msg.Content != content || msg.Uuid == "" || msg.Seq <= 0 {
+		t.Fatalf("expected authenticated message at recipient: %v (msg=%+v)", err, msg)
+	}
+
+	// Retry sending the exact same client_msg_id: DB must still have only one record.
+	if err := senderSocket.WriteJSON(outbound); err != nil {
+		t.Fatal(err)
+	}
+	_ = recipientSocket.SetReadDeadline(time.Now().Add(8 * time.Second))
+	var dupMsg struct {
+		Uuid string `json:"uuid"`
+		Seq  int64  `json:"seq"`
+	}
+	if err := recipientSocket.ReadJSON(&dupMsg); err != nil || dupMsg.Uuid != msg.Uuid || dupMsg.Seq != msg.Seq {
+		t.Fatalf("expected idempotent retry to return original message %s/%d, got %+v (err=%v)", msg.Uuid, msg.Seq, dupMsg, err)
+	}
+	var count int64
+	if err := dao.GormDB.Model(&model.Message{}).Where("send_id = ? AND client_msg_id = ?", sender.Uuid, clientMsgID).Count(&count).Error; err != nil || count != 1 {
+		t.Fatalf("expected 1 persisted row for (%s, %s), got count=%d err=%v", sender.Uuid, clientMsgID, count, err)
+	}
+
+	// Disconnect B, send an offline message from A, then verify B catches up only messages after msg.Seq.
+	_ = recipientSocket.Close()
+	offlineContent := fmt.Sprintf("offline-catchup-%d", time.Now().UnixNano())
+	offlineCID := fmt.Sprintf("e2e-offline-%d", time.Now().UnixNano())
+	if err := senderSocket.WriteJSON(map[string]any{
+		"session_id":    sessionID,
+		"client_msg_id": offlineCID,
+		"receive_id":    recipient.Uuid,
+		"content":       offlineContent,
+		"type":          0,
+	}); err != nil {
+		t.Fatal(err)
+	}
+	_ = senderSocket.SetReadDeadline(time.Now().Add(8 * time.Second))
+	for {
+		var ack struct {
+			ClientMsgId string `json:"client_msg_id"`
+			Seq         int64  `json:"seq"`
+		}
+		if err := senderSocket.ReadJSON(&ack); err != nil {
+			t.Fatalf("waiting for offline message save confirmation: %v", err)
+		}
+		if ack.ClientMsgId == offlineCID {
+			if ack.Seq <= msg.Seq {
+				t.Fatalf("expected offline message seq > %d, got %d", msg.Seq, ack.Seq)
+			}
+			break
+		}
+	}
+	catchup := post(t, b, base, "/message/getMessageList", map[string]any{
+		"user_one_id": sender.Uuid,
+		"user_two_id": recipient.Uuid,
+		"after_seq":   msg.Seq,
+	}, 200, 200)
+	var caughtUp []struct {
+		Uuid    string `json:"uuid"`
+		Seq     int64  `json:"seq"`
 		Content string `json:"content"`
 	}
-	if err := recipientSocket.ReadJSON(&msg); err != nil || msg.Sender != sender.Uuid || msg.Content != content {
-		t.Fatalf("expected authenticated message at recipient: %v", err)
+	if err := json.Unmarshal(catchup.Data, &caughtUp); err != nil {
+		t.Fatal(err)
 	}
+	if len(caughtUp) != 1 || caughtUp[0].Content != offlineContent || caughtUp[0].Seq <= msg.Seq {
+		t.Fatalf("expected only the 1 missed message after seq %d, got %+v", msg.Seq, caughtUp)
+	}
+
+	recipientSocket = connect(t, b, base)
 	result := post(t, b, base, "/message/getMessageList", history, 200, 200)
-	if !bytes.Contains(result.Data, []byte(content)) {
+	if !bytes.Contains(result.Data, []byte(content)) || !bytes.Contains(result.Data, []byte(offlineContent)) {
 		t.Fatal("message not in persisted history")
 	}
 	parsed, _ := url.Parse(base)

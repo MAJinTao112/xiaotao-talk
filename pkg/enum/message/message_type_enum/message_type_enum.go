@@ -8,4 +8,6 @@ const (
 	File
 	// 通话
 	AudioOrVideo
+	// 图片
+	Image
 )

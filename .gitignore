@@ -34,6 +34,7 @@ vendor/*
 static/avatars/*
 
 static/files/*
+static/protected_media/
 
 web/chat-server/src/assets/cert/*
 

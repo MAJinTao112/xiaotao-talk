@@ -175,9 +175,9 @@ func (s *sessionService) GetUserSessionList(ownerId string) (string, []respond.U
 			if err := myredis.SetKeyEx("session_list_"+ownerId, string(rspString), time.Minute*constants.REDIS_TIMEOUT); err != nil {
 				zlog.Error(err.Error())
 			}
-			return "获取成功", sessionListRsp, 0
+			return "获取成功", populateUserSessionUnread(ownerId, sessionListRsp), 0
 		} else {
-			zlog.Error(err.Error())
+			zlog.Error(resErrorString(err))
 			return constants.SYSTEM_ERROR, nil, -1
 		}
 	}
@@ -185,7 +185,7 @@ func (s *sessionService) GetUserSessionList(ownerId string) (string, []respond.U
 	if err := json.Unmarshal([]byte(rspString), &rsp); err != nil {
 		zlog.Error(err.Error())
 	}
-	return "获取成功", rsp, 0
+	return "获取成功", populateUserSessionUnread(ownerId, rsp), 0
 }
 
 // GetGroupSessionList 获取群聊会话列表
@@ -221,7 +221,7 @@ func (s *sessionService) GetGroupSessionList(ownerId string) (string, []respond.
 			if err := myredis.SetKeyEx("group_session_list_"+ownerId, string(rspString), time.Minute*constants.REDIS_TIMEOUT); err != nil {
 				zlog.Error(err.Error())
 			}
-			return "获取成功", sessionListRsp, 0
+			return "获取成功", populateGroupSessionUnread(ownerId, sessionListRsp), 0
 		} else {
 			zlog.Error(err.Error())
 			return constants.SYSTEM_ERROR, nil, -1
@@ -231,7 +231,152 @@ func (s *sessionService) GetGroupSessionList(ownerId string) (string, []respond.
 	if err := json.Unmarshal([]byte(rspString), &rsp); err != nil {
 		zlog.Error(err.Error())
 	}
-	return "获取成功", rsp, 0
+	return "获取成功", populateGroupSessionUnread(ownerId, rsp), 0
+}
+
+func resErrorString(err error) string {
+	if err == nil {
+		return ""
+	}
+	return err.Error()
+}
+
+func clampAndAdvanceReadSeq(currentReadSeq, requestedSeq, maxConversationSeq int64) int64 {
+	if requestedSeq < 0 {
+		requestedSeq = 0
+	}
+	if maxConversationSeq >= 0 && requestedSeq > maxConversationSeq {
+		requestedSeq = maxConversationSeq
+	}
+	if requestedSeq < currentReadSeq {
+		return currentReadSeq
+	}
+	return requestedSeq
+}
+
+// MarkRead monotonically advances a user's read watermark for a conversation.
+// Stale requests with smaller read_seq never move last_read_seq backwards, and
+// values exceeding the conversation's current max seq are clamped.
+func (s *sessionService) MarkRead(userId, targetId string, readSeq int64) (string, map[string]any, int) {
+	if userId == "" || targetId == "" || (targetId[0] != 'U' && targetId[0] != 'G') {
+		return "无效的会话目标", nil, -2
+	}
+	if readSeq < 0 {
+		return "无效的已读序号", nil, -2
+	}
+
+	convKey := model.ConversationKey(userId, targetId)
+	var seqRow model.ConversationSequence
+	var maxSeq int64
+	if err := dao.GormDB.Where("conversation_key = ?", convKey).First(&seqRow).Error; err == nil {
+		maxSeq = seqRow.LastSeq
+	} else if !errors.Is(err, gorm.ErrRecordNotFound) {
+		zlog.Error(err.Error())
+		return constants.SYSTEM_ERROR, nil, -1
+	}
+
+	effectiveSeq := clampAndAdvanceReadSeq(0, readSeq, maxSeq)
+	now := time.Now()
+	if err := dao.GormDB.Exec(
+		`INSERT INTO conversation_read_state (user_id, conversation_key, last_read_seq, updated_at)
+		 VALUES (?, ?, ?, ?)
+		 ON DUPLICATE KEY UPDATE
+		   last_read_seq = GREATEST(last_read_seq, VALUES(last_read_seq)),
+		   updated_at = VALUES(updated_at)`,
+		userId, convKey, effectiveSeq, now,
+	).Error; err != nil {
+		zlog.Error(err.Error())
+		return constants.SYSTEM_ERROR, nil, -1
+	}
+
+	var state model.ConversationReadState
+	if err := dao.GormDB.Where("user_id = ? AND conversation_key = ?", userId, convKey).First(&state).Error; err != nil {
+		zlog.Error(err.Error())
+		return constants.SYSTEM_ERROR, nil, -1
+	}
+	unread := computeConversationUnreadMap(userId, []string{convKey})[convKey]
+	return "更新已读状态成功", map[string]any{
+		"target_id":     targetId,
+		"last_read_seq": state.LastReadSeq,
+		"has_unread":    unread,
+	}, 0
+}
+
+func populateUserSessionUnread(ownerId string, list []respond.UserSessionListRespond) []respond.UserSessionListRespond {
+	if len(list) == 0 {
+		return list
+	}
+	keys := make([]string, 0, len(list))
+	for _, item := range list {
+		if item.UserId != "" {
+			keys = append(keys, model.ConversationKey(ownerId, item.UserId))
+		}
+	}
+	unreadMap := computeConversationUnreadMap(ownerId, keys)
+	out := make([]respond.UserSessionListRespond, len(list))
+	copy(out, list)
+	for i := range out {
+		out[i].HasUnread = unreadMap[model.ConversationKey(ownerId, out[i].UserId)]
+	}
+	return out
+}
+
+func populateGroupSessionUnread(ownerId string, list []respond.GroupSessionListRespond) []respond.GroupSessionListRespond {
+	if len(list) == 0 {
+		return list
+	}
+	keys := make([]string, 0, len(list))
+	for _, item := range list {
+		if item.GroupId != "" {
+			keys = append(keys, model.ConversationKey(ownerId, item.GroupId))
+		}
+	}
+	unreadMap := computeConversationUnreadMap(ownerId, keys)
+	out := make([]respond.GroupSessionListRespond, len(list))
+	copy(out, list)
+	for i := range out {
+		out[i].HasUnread = unreadMap[model.ConversationKey(ownerId, out[i].GroupId)]
+	}
+	return out
+}
+
+func computeConversationUnreadMap(ownerId string, convKeys []string) map[string]bool {
+	result := make(map[string]bool, len(convKeys))
+	if ownerId == "" || len(convKeys) == 0 || dao.GormDB == nil {
+		return result
+	}
+	type maxSeqRow struct {
+		ConversationKey string
+		MaxSeq          int64
+	}
+	var peerRows []maxSeqRow
+	if err := dao.GormDB.Model(&model.Message{}).
+		Select("conversation_key, MAX(seq) AS max_seq").
+		Where("conversation_key IN ? AND send_id <> ? AND seq > 0", convKeys, ownerId).
+		Group("conversation_key").
+		Scan(&peerRows).Error; err != nil {
+		zlog.Error(err.Error())
+		return result
+	}
+	if len(peerRows) == 0 {
+		return result
+	}
+	var readRows []model.ConversationReadState
+	if err := dao.GormDB.Where("user_id = ? AND conversation_key IN ?", ownerId, convKeys).
+		Find(&readRows).Error; err != nil {
+		zlog.Error(err.Error())
+		return result
+	}
+	readMap := make(map[string]int64, len(readRows))
+	for _, row := range readRows {
+		readMap[row.ConversationKey] = row.LastReadSeq
+	}
+	for _, row := range peerRows {
+		if row.MaxSeq > readMap[row.ConversationKey] {
+			result[row.ConversationKey] = true
+		}
+	}
+	return result
 }
 
 // DeleteSession 删除会话

@@ -465,9 +465,11 @@
             <el-scrollbar class="conversation-scroll" ref="scrollbarRef">
               <div ref="innerRef" class="conversation-history">
                 <ConversationTimeline
-                  :messages="messageList || []"
+                  :messages="displayedMessages"
                   :viewer-id="userInfo.uuid"
                   @download="downloadFile"
+                  @retry="retryMessage"
+                  @recall="handleRecallMessage"
                 />
               </div>
             </el-scrollbar>
@@ -475,20 +477,38 @@
           <el-footer class="conversation-footer">
             <ConversationComposer v-model="chatMessage" @send="sendMessage">
               <template #tools>
-                <el-upload
-                  v-model:file-list="fileList"
-                  ref="uploadRef"
-                  :auto-upload="true"
-                  :show-file-list="false"
-                  :action="uploadPath"
-                  :on-success="handleUploadSuccess"
-                  :before-upload="beforeFileUpload"
-                >
-                  <button type="button" class="attachment-button">
-                    <el-icon aria-hidden="true"><Paperclip /></el-icon>
-                    <span>发送文件</span>
+                <div class="composer-tool-group">
+                  <input
+                    ref="imageInputRef"
+                    type="file"
+                    accept="image/jpeg,image/png,image/gif,image/webp"
+                    class="sr-only-file-input"
+                    @change="handleImageSelect"
+                  />
+                  <button
+                    type="button"
+                    class="attachment-button"
+                    :disabled="uploadingImage"
+                    @click="triggerImageSelect"
+                  >
+                    <el-icon aria-hidden="true"><Picture /></el-icon>
+                    <span>{{ uploadingImage ? "上传中…" : "发送图片" }}</span>
                   </button>
-                </el-upload>
+                  <el-upload
+                    v-model:file-list="fileList"
+                    ref="uploadRef"
+                    :auto-upload="true"
+                    :show-file-list="false"
+                    :action="uploadPath"
+                    :on-success="handleUploadSuccess"
+                    :before-upload="beforeFileUpload"
+                  >
+                    <button type="button" class="attachment-button">
+                      <el-icon aria-hidden="true"><Paperclip /></el-icon>
+                      <span>发送文件</span>
+                    </button>
+                  </el-upload>
+                </div>
               </template>
             </ConversationComposer>
           </el-footer>
@@ -535,6 +555,15 @@ import SessionSidebar from "@/components/SessionSidebar.vue";
 import ConversationComposer from "@/components/ConversationComposer.vue";
 import ConversationTimeline from "@/components/ConversationTimeline.vue";
 import { useVideoCall } from "@/composables/useVideoCall";
+import {
+  MESSAGE_STATUS_RECALLED,
+  MESSAGE_TYPE_IMAGE,
+  combineConfirmedAndPending,
+  createConversationSyncController,
+  extractShortFileType,
+  getMaxPeerSeq,
+  getMaxSeq,
+} from "@/utils/chatSync";
 import { ElMessage, ElMessageBox } from "element-plus";
 export default {
   name: "ContactChat",
@@ -581,6 +610,8 @@ export default {
       uploadRef: null,
       uploadPath: store.state.backendUrl + "/message/uploadFile",
       fileList: [],
+      imageInputRef: null,
+      uploadingImage: false,
       uploadAvatarRef: null,
       uploadAvatarPath: store.state.backendUrl + "/message/uploadAvatar",
       avatarList: [],
@@ -601,7 +632,18 @@ export default {
       const members = data.contactInfo.contact_member_cnt;
       return members ? `群聊 · ${members} 位成员` : "群聊";
     });
-    let loadVersion = 0;
+    const displayedMessages = computed(() => {
+      const pending = store.getters.pendingMessages(
+        data.userInfo.uuid,
+        data.contactInfo.contact_id
+      );
+      return combineConfirmedAndPending(data.messageList, pending, normalizeMessage);
+    });
+    let catchUpRetryTimer = null;
+    let catchUpRetryDelayMs = 2000;
+    let readRetryTimer = null;
+    let readRequest = null;
+    const catchUpPageLimit = 200;
     const videoCall = useVideoCall(() => {
       const contactId = data.contactInfo.contact_id;
       if (!data.sessionId || !contactId.startsWith("U")) return null;
@@ -613,6 +655,118 @@ export default {
       };
     });
 
+    function clearCatchUpRetry() {
+      if (catchUpRetryTimer) {
+        clearTimeout(catchUpRetryTimer);
+        catchUpRetryTimer = null;
+      }
+    }
+
+    function scheduleCatchUpRetry(expectedVersion) {
+      clearCatchUpRetry();
+      const delay = catchUpRetryDelayMs;
+      catchUpRetryDelayMs = Math.min(catchUpRetryDelayMs * 2, 10000);
+      catchUpRetryTimer = setTimeout(() => {
+        catchUpRetryTimer = null;
+        if (syncController.getState()?.version !== expectedVersion) return;
+        void syncController.requestCatchUp(expectedVersion);
+      }, delay);
+    }
+
+    function createClientMsgId() {
+      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        return crypto.randomUUID();
+      }
+      return `c_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    }
+
+    function formatLocalTimestamp(date = new Date()) {
+      const pad = (n) => String(n).padStart(2, "0");
+      return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`;
+    }
+
+    function clearReadRetry() {
+      clearTimeout(readRetryTimer);
+      readRetryTimer = null;
+      readRequest = null;
+    }
+
+    async function reportDisplayedRead(contactId, messages) {
+      if (!contactId || !data.userInfo.uuid) return;
+      if (store.state.activeViewingContactId !== contactId || !data.sessionId) return;
+      if (readRequest || readRetryTimer !== null) return;
+      const readSeq = getMaxSeq(messages);
+      const latestPeerSeq = getMaxPeerSeq(messages, data.userInfo.uuid);
+      const request = { version: syncController.getState()?.version };
+      readRequest = request;
+      const saved = await store.dispatch("markConversationRead", {
+        contactId,
+        readSeq,
+        latestPeerSeq,
+      });
+      if (readRequest !== request) return;
+      readRequest = null;
+      if (syncController.getState()?.version !== request.version || store.state.activeViewingContactId !== contactId) return;
+      if (!saved) {
+        readRetryTimer = setTimeout(() => {
+          readRetryTimer = null;
+          void reportDisplayedRead(contactId, data.messageList);
+        }, 2000);
+      } else if (getMaxSeq(data.messageList) > readSeq) {
+        void reportDisplayedRead(contactId, data.messageList);
+      }
+    }
+
+    const syncController = createConversationSyncController({
+      pageLimit: catchUpPageLimit,
+      normalize: normalizeMessage,
+      fetchHistoryPage: ({ userId, contactId, afterSeq, limit }) => {
+        return contactId.startsWith("G")
+          ? requestChat("/message/getGroupMessageList", {
+              group_id: contactId,
+              after_seq: afterSeq,
+              limit,
+            })
+          : requestChat("/message/getMessageList", {
+              user_one_id: userId,
+              user_two_id: contactId,
+              after_seq: afterSeq,
+              limit,
+            });
+      },
+      getCursor: (userId, contactId) => store.getters.syncCursor(userId, contactId),
+      onAcknowledge: (accountId, contactId, messages) => {
+        store.commit("acknowledgeMessages", { accountId, contactId, messages });
+      },
+      onAdvanceCursor: (accountId, contactId, messages) => {
+        store.commit("advanceSyncCursor", { accountId, contactId, messages });
+      },
+      onMessagesChange: (messages, state) => {
+        data.messageList = messages;
+        if (state?.ready && data.sessionId && store.state.activeViewingContactId === state.contactId) {
+          const targetContactId = state.contactId;
+          const targetVersion = state.version;
+          void nextTick().then(() => {
+            if (
+              syncController.getState()?.version === targetVersion &&
+              store.state.activeViewingContactId === targetContactId
+            ) {
+              reportDisplayedRead(targetContactId, data.messageList);
+            }
+          });
+        }
+      },
+      onCatchUpSuccess: ({ receivedAny }) => {
+        clearCatchUpRetry();
+        catchUpRetryDelayMs = 2000;
+        if (receivedAny) scrollToBottom();
+      },
+      onCatchUpError: (error, state) => {
+        console.error("catchUpConversation failed:", error);
+        scheduleCatchUpRetry(state.version);
+      },
+    });
+
     function handleSocketMessage(event) {
       let message;
       try {
@@ -621,20 +775,14 @@ export default {
         // The gateway also sends a plain-text greeting on connection.
         return;
       }
-      if (!message || !data.sessionId) return;
+      if (!message) return;
       if (message.type === 3) {
-        void videoCall.receiveSignal(message);
+        if (data.sessionId) {
+          void videoCall.receiveSignal(message);
+        }
         return;
       }
-      if (message.type !== 0 && message.type !== 2) return;
-      const contactId = data.contactInfo.contact_id;
-      const ownId = data.userInfo.uuid;
-      const belongsToChat = contactId.startsWith("G")
-        ? message.receive_id === contactId
-        : (message.send_id === ownId && message.receive_id === contactId) ||
-          (message.send_id === contactId && message.receive_id === ownId);
-      if (belongsToChat) {
-        data.messageList.push(normalizeMessage(message));
+      if (syncController.receiveRealtimePush(message) && data.sessionId) {
         scrollToBottom();
       }
     }
@@ -650,15 +798,29 @@ export default {
       });
     }, { immediate: true });
 
+    watch(() => store.state.socketOpenCount, (count, previous) => {
+      if (count > 0 && previous !== undefined && count !== previous) {
+        clearCatchUpRetry();
+        void syncController.requestCatchUp();
+      }
+    });
+
     onMounted(() => loadConversation(router.currentRoute.value.params.id));
     onBeforeRouteUpdate(async (to, from) => {
       if (to.params.id === from.params.id) return;
       videoCall.leave();
       await loadConversation(to.params.id);
     });
-    onBeforeRouteLeave(videoCall.leave);
+    onBeforeRouteLeave(() => {
+      clearReadRetry();
+      store.commit("setActiveViewingContact", "");
+      videoCall.leave();
+    });
     onBeforeUnmount(() => {
-      loadVersion++;
+      clearReadRetry();
+      store.commit("setActiveViewingContact", "");
+      syncController.invalidate();
+      clearCatchUpRetry();
       videoCall.leave();
       window.removeEventListener("pagehide", videoCall.leave);
     });
@@ -674,8 +836,22 @@ export default {
       return avatar?.startsWith("/") ? store.state.backendUrl + avatar : avatar || "";
     }
 
+    function mediaUrl(url) {
+      return url?.startsWith("/") ? store.state.backendUrl + url : url || "";
+    }
+
     function normalizeMessage(message) {
-      return { ...message, send_avatar: avatarUrl(message.send_avatar) };
+      const recalled = Number(message?.status) === MESSAGE_STATUS_RECALLED;
+      return {
+        ...message,
+        send_avatar: avatarUrl(message.send_avatar),
+        content: recalled ? "" : message.content,
+        url: recalled ? "" : message.url,
+        imageSrc:
+          !recalled && Number(message?.type) === MESSAGE_TYPE_IMAGE
+            ? mediaUrl(message.url)
+            : "",
+      };
     }
 
     async function getChatContactInfo(contactId) {
@@ -684,10 +860,14 @@ export default {
     }
 
     async function loadConversation(contactId) {
-      const version = ++loadVersion;
-      data.sessionId = "";
-      data.messageList = [];
+      clearReadRetry();
+      clearCatchUpRetry();
+      catchUpRetryDelayMs = 2000;
+      store.commit("setActiveViewingContact", "");
       const userId = data.userInfo.uuid;
+      data.contactInfo.contact_id = contactId;
+      data.sessionId = "";
+      const version = syncController.beginConversation(userId, contactId);
       const group = contactId.startsWith("G");
       try {
         const [contact, sessionId, messages] = await Promise.all([
@@ -696,13 +876,20 @@ export default {
           group ? requestChat("/message/getGroupMessageList", { group_id: contactId })
             : requestChat("/message/getMessageList", { user_one_id: userId, user_two_id: contactId }),
         ]);
-        if (version !== loadVersion) return;
+        if (syncController.getState()?.version !== version) return;
         data.contactInfo = contact;
-        data.messageList = (Array.isArray(messages) ? messages : []).map(normalizeMessage);
         data.sessionId = sessionId;
+        syncController.completeInitialLoad(version, messages);
+        await nextTick();
+        if (syncController.getState()?.version !== version) return;
+        store.commit("setActiveViewingContact", contactId);
+        reportDisplayedRead(contactId, data.messageList);
         scrollToBottom();
       } catch (error) {
-        if (version === loadVersion) ElMessage.error(error.message || "无法打开会话");
+        if (syncController.getState()?.version === version) {
+          store.commit("setActiveViewingContact", "");
+          ElMessage.error(error.message || "无法打开会话");
+        }
       }
     }
     const showUserContactInfoModal = () => {
@@ -787,6 +974,7 @@ export default {
       }
     };
     const deleteSession = async () => {
+      const contactId = data.contactInfo.contact_id;
       try {
         const req = {
           owner_id: data.userInfo.uuid,
@@ -800,6 +988,10 @@ export default {
       } catch (error) {
         console.error(error);
       }
+      store.commit("clearConversationSyncState", {
+        accountId: data.userInfo.uuid,
+        contactId,
+      });
       router.push("/chat/sessionlist");
     };
     const preToDeleteContact = () => {
@@ -827,10 +1019,11 @@ export default {
       }
     };
     const deleteContact = async () => {
+      const contactId = data.contactInfo.contact_id;
       try {
         const req = {
           owner_id: data.userInfo.uuid,
-          contact_id: data.contactInfo.contact_id,
+          contact_id: contactId,
         };
         const rsp = await axios.post(
           store.state.backendUrl + "/contact/deleteContact",
@@ -840,6 +1033,10 @@ export default {
       } catch (error) {
         console.error(error);
       }
+      store.commit("clearConversationSyncState", {
+        accountId: data.userInfo.uuid,
+        contactId,
+      });
       router.push("/chat/sessionlist");
     };
     const preToBlackContact = () => {
@@ -867,10 +1064,11 @@ export default {
       }
     };
     const blackContact = async () => {
+      const contactId = data.contactInfo.contact_id;
       try {
         const req = {
           owner_id: data.userInfo.uuid,
-          contact_id: data.contactInfo.contact_id,
+          contact_id: contactId,
         };
         const rsp = await axios.post(
           store.state.backendUrl + "/contact/blackContact",
@@ -880,17 +1078,57 @@ export default {
       } catch (error) {
         console.error(error);
       }
+      store.commit("clearConversationSyncState", {
+        accountId: data.userInfo.uuid,
+        contactId,
+      });
       router.push("/chat/sessionlist");
     };
+    const dispatchOutboundMessage = (payload) => {
+      const accountId = data.userInfo.uuid;
+      const contactId = data.contactInfo.contact_id;
+      const entry = {
+        client_msg_id: payload.client_msg_id,
+        payload,
+        preview: {
+          ...payload,
+          uuid: "",
+          seq: 0,
+          status: 0,
+          created_at: formatLocalTimestamp(),
+        },
+      };
+      store.commit("enqueuePendingMessage", { accountId, contactId, entry });
+      scrollToBottom();
+      const socket = store.state.socket;
+      if (socket?.readyState === WebSocket.OPEN) {
+        socket.send(JSON.stringify(payload));
+      } else {
+        ElMessage.warning("连接已断开，重连后将自动使用原消息ID重试发送");
+      }
+    };
+
+    const retryMessage = async (clientMsgId) => {
+      if (!clientMsgId) return;
+      const sent = await store.dispatch("retryOutboxMessage", {
+        accountId: data.userInfo.uuid,
+        contactId: data.contactInfo.contact_id,
+        clientMsgId,
+      });
+      if (!sent) {
+        ElMessage.warning("会话尚未连接，请稍后重试");
+      }
+    };
+
     const sendMessage = () => {
       if (!data.chatMessage.trim()) return;
-      const socket = store.state.socket;
-      if (!data.sessionId || socket?.readyState !== WebSocket.OPEN) {
-        ElMessage.warning("会话尚未连接，消息已保留在输入框");
+      if (!data.sessionId) {
+        ElMessage.warning("会话尚未就绪，消息已保留在输入框");
         return;
       }
       const chatMessageRequest = {
         session_id: data.sessionId,
+        client_msg_id: createClientMsgId(),
         type: 0,
         content: data.chatMessage,
         url: "",
@@ -902,14 +1140,14 @@ export default {
         file_name: "",
         file_type: "",
       };
-      socket.send(JSON.stringify(chatMessageRequest));
       data.chatMessage = "";
-      scrollToBottom();
+      dispatchOutboundMessage(chatMessageRequest);
     };
 
     const sendFileMessage = async (fileUrl) => {
       const chatFileMessageRequest = {
         session_id: data.sessionId,
+        client_msg_id: createClientMsgId(),
         type: 2,
         content: "",
         url: fileUrl,
@@ -918,12 +1156,110 @@ export default {
         send_avatar: data.userInfo.avatar,
         receive_id: data.contactInfo.contact_id,
         file_size: getFileSize(data.fileList[0].size),
-        file_name: data.fileList[0].name,
-        file_type: data.fileList[0].type,
+        file_name: [...data.fileList[0].name].slice(0, 50).join(""),
+        file_type: extractShortFileType(data.fileList[0].name, data.fileList[0].type),
       };
-      console.log(chatFileMessageRequest);
-      store.state.socket.send(JSON.stringify(chatFileMessageRequest));
-      scrollToBottom();
+      dispatchOutboundMessage(chatFileMessageRequest);
+    };
+
+    const triggerImageSelect = () => {
+      if (!data.sessionId) {
+        ElMessage.warning("会话尚未就绪，请稍后再试");
+        return;
+      }
+      data.imageInputRef?.click();
+    };
+
+    const handleImageSelect = async (event) => {
+      const file = event?.target?.files?.[0];
+      if (event?.target) {
+        event.target.value = "";
+      }
+      if (!file) return;
+      if (!data.sessionId || !data.contactInfo.contact_id) {
+        ElMessage.warning("会话尚未就绪，请稍后再试");
+        return;
+      }
+      const maxBytes = 10 * 1024 * 1024;
+      if (file.size > maxBytes) {
+        ElMessage.error("图片大小不能超过 10MB");
+        return;
+      }
+      const targetContactId = data.contactInfo.contact_id;
+      const targetSessionId = data.sessionId;
+      const formData = new FormData();
+      formData.append("file", file);
+      formData.append("receive_id", targetContactId);
+      data.uploadingImage = true;
+      try {
+        const rsp = await axios.post(
+          store.state.backendUrl + "/message/uploadImage",
+          formData
+        );
+        if (rsp.data?.code !== 200 || !rsp.data?.data?.url) {
+          ElMessage.error(rsp.data?.message || "图片上传失败");
+          return;
+        }
+        const uploaded = rsp.data.data;
+        const imagePayload = {
+          session_id: targetSessionId,
+          client_msg_id: createClientMsgId(),
+          type: MESSAGE_TYPE_IMAGE,
+          content: "",
+          url: uploaded.url,
+          send_id: data.userInfo.uuid,
+          send_name: data.userInfo.nickname,
+          send_avatar: data.userInfo.avatar,
+          receive_id: targetContactId,
+          file_size: uploaded.file_size || getFileSize(file.size),
+          file_name: [...(uploaded.file_name || file.name)].slice(0, 50).join(""),
+          file_type: extractShortFileType(
+            uploaded.file_name || file.name,
+            uploaded.file_type || file.type
+          ),
+        };
+        if (data.contactInfo.contact_id === targetContactId) {
+          dispatchOutboundMessage(imagePayload);
+        } else {
+          store.commit("enqueuePendingMessage", {
+            accountId: data.userInfo.uuid,
+            contactId: targetContactId,
+            entry: {
+              client_msg_id: imagePayload.client_msg_id,
+              payload: imagePayload,
+              preview: {
+                ...imagePayload,
+                uuid: "",
+                seq: 0,
+                status: 0,
+                created_at: formatLocalTimestamp(),
+              },
+            },
+          });
+          void store.dispatch("flushOutbox");
+        }
+      } catch (error) {
+        ElMessage.error(error?.response?.data?.message || error.message || "图片上传失败");
+      } finally {
+        data.uploadingImage = false;
+      }
+    };
+
+    const handleRecallMessage = async (messageUuid) => {
+      if (!messageUuid) return;
+      try {
+        const rsp = await axios.post(store.state.backendUrl + "/message/recall", {
+          message_uuid: messageUuid,
+        });
+        if (rsp.data?.code === 200 && rsp.data?.data) {
+          syncController.applyConfirmedUpdate(rsp.data.data);
+          ElMessage.success("消息已撤回");
+        } else {
+          ElMessage.warning(rsp.data?.message || "无法撤回该消息");
+        }
+      } catch (error) {
+        ElMessage.warning(error?.response?.data?.message || error.message || "无法撤回该消息");
+      }
     };
 
 
@@ -1219,6 +1555,7 @@ export default {
 
     return {
       ...toRefs(data),
+      displayedMessages,
       conversationSubtitle,
       router,
       showUserContactInfoModal,
@@ -1232,6 +1569,10 @@ export default {
       preToDeleteContact,
       preToBlackContact,
       sendMessage,
+      retryMessage,
+      triggerImageSelect,
+      handleImageSelect,
+      handleRecallMessage,
       handleAgree,
       handleReject,
       handleAddGroupList,
@@ -1333,7 +1674,10 @@ h3 {
 .call-trigger { height: 36px; padding: 0 10px; border-color: #efcbb8; background: var(--talk-paper); color: var(--talk-accent-ink); }
 .call-trigger:hover { background: var(--talk-peach); }
 .attachment-button { height: 34px; padding: 0 9px; background: var(--talk-wash); color: var(--talk-muted); font-size: 12px; }
-.attachment-button:hover { background: var(--talk-peach); color: var(--talk-accent-ink); }
+.attachment-button:hover:not(:disabled) { background: var(--talk-peach); color: var(--talk-accent-ink); }
+.attachment-button:disabled { opacity: 0.6; cursor: not-allowed; }
+.composer-tool-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.sr-only-file-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .modal-list { height: 270px; width: 90%; margin-top: 5px; }
 
 .modal-quit-btn-container {

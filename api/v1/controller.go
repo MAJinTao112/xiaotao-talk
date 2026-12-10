@@ -24,6 +24,16 @@ func JsonBack(c *gin.Context, message string, ret int, data interface{}) {
 			"code":    400,
 			"message": message,
 		})
+	} else if ret == -3 {
+		c.JSON(http.StatusForbidden, gin.H{
+			"code":    403,
+			"message": message,
+		})
+	} else if ret == -4 {
+		c.JSON(http.StatusNotFound, gin.H{
+			"code":    404,
+			"message": message,
+		})
 	} else if ret == -1 {
 		c.JSON(http.StatusOK, gin.H{
 			"code":    500,

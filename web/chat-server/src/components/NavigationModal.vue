@@ -56,6 +56,20 @@ async function logout() {
           <span class="nav-label" aria-hidden="true">通讯录</span>
         </RouterLink>
       </el-tooltip>
+      <el-tooltip
+        effect="customized"
+        content="好友动态"
+        placement="right"
+        hide-after="0"
+        enterable="false"
+      >
+        <RouterLink class="icon-btn" exact-active-class="is-current" :to="{ name: 'Moments' }" aria-label="好友动态">
+          <el-icon>
+            <Compass />
+          </el-icon>
+          <span class="nav-label" aria-hidden="true">动态</span>
+        </RouterLink>
+      </el-tooltip>
     </div>
     <div class="down-bar">
       <el-tooltip

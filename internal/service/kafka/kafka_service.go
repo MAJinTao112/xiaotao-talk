@@ -17,6 +17,8 @@ import (
 type kafkaService struct {
 	ChatWriter *kafka.Writer
 	ChatReader *kafka.Reader
+	DLQWriter  *kafka.Writer
+	DLQTopic   string
 }
 
 var KafkaService = new(kafkaService)
@@ -27,6 +29,11 @@ func (k *kafkaService) KafkaInit() error {
 	if err := prepareChatTopic(kafkaConfig.HostPort, kafkaConfig.ChatTopic); err != nil {
 		return err
 	}
+	dlqTopic := kafkaConfig.ChatTopic + "_dlq"
+	if err := prepareChatTopic(kafkaConfig.HostPort, dlqTopic); err != nil {
+		return err
+	}
+	k.DLQTopic = dlqTopic
 	k.ChatWriter = &kafka.Writer{
 		Addr:                   kafka.TCP(kafkaConfig.HostPort),
 		Topic:                  kafkaConfig.ChatTopic,
@@ -35,10 +42,18 @@ func (k *kafkaService) KafkaInit() error {
 		RequiredAcks:           kafka.RequireAll,
 		AllowAutoTopicCreation: true,
 	}
+	k.DLQWriter = &kafka.Writer{
+		Addr:                   kafka.TCP(kafkaConfig.HostPort),
+		Topic:                  dlqTopic,
+		Balancer:               &kafka.LeastBytes{},
+		WriteTimeout:           kafkaConfig.Timeout * time.Second,
+		RequiredAcks:           kafka.RequireAll,
+		AllowAutoTopicCreation: true,
+	}
 	k.ChatReader = kafka.NewReader(kafka.ReaderConfig{
 		Brokers:               []string{kafkaConfig.HostPort},
 		Topic:                 kafkaConfig.ChatTopic,
-		CommitInterval:        kafkaConfig.Timeout * time.Second,
+		CommitInterval:        0, // synchronous explicit CommitMessages only after persistence succeeds
 		GroupID:               "chat",
 		WatchPartitionChanges: true,
 		// Keep messages published before a new group completes its first join.
@@ -118,6 +133,11 @@ func chatTopicReady(metadata *kafka.MetadataResponse, topic string) (bool, error
 func (k *kafkaService) KafkaClose() {
 	if k.ChatWriter != nil {
 		if err := k.ChatWriter.Close(); err != nil {
+			zlog.Error(err.Error())
+		}
+	}
+	if k.DLQWriter != nil {
+		if err := k.DLQWriter.Close(); err != nil {
 			zlog.Error(err.Error())
 		}
 	}

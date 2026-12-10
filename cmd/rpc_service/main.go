@@ -47,6 +47,7 @@ func main() {
 		rpcapi.GroupService:   (&rpcservice.GroupService{}).Call,
 		rpcapi.SessionService: (&rpcservice.SessionService{}).Call,
 		rpcapi.MessageService: (&rpcservice.MessageService{}).Call,
+		rpcapi.MomentService:  (&rpcservice.MomentService{}).Call,
 	}
 	for _, name := range rpcapi.ServiceNames {
 		server.Register(name, &rpcservice.Guard{Service: name, Key: key, Handle: handlers[name]})

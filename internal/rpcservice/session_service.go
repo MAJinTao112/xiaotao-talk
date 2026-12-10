@@ -45,6 +45,13 @@ func (s *SessionService) Call(req *rpcapi.Request, reply *rpcapi.Reply) error {
 		}
 		message, data, code := gormservice.SessionService.CheckOpenSessionAllowed(input.SendId, input.ReceiveId)
 		return set(reply, message, code, data)
+	case "MarkRead":
+		input, err := decode[request.MarkReadRequest](req)
+		if err != nil {
+			return err
+		}
+		message, data, code := gormservice.SessionService.MarkRead(input.UserId, input.TargetId, input.ReadSeq)
+		return set(reply, message, code, data)
 	default:
 		return unsupported(rpcapi.SessionService, req.Operation)
 	}

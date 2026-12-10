@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"os"
 	"os/signal"
@@ -40,15 +41,22 @@ func main() {
 		return
 	}
 	defer rpcclient.Close()
+	runCtx, cancelRun := context.WithCancel(context.Background())
+	defer cancelRun()
 	if kafkaConfig.MessageMode == "kafka" {
 		if err := kafka.KafkaService.KafkaInit(); err != nil {
 			zlog.Fatal("初始化 Kafka 失败: " + err.Error())
 			return
 		}
-		go chat.KafkaChatServer.Start()
+		go chat.KafkaChatServer.Start(runCtx)
 	} else {
 		go chat.ChatServer.Start()
 	}
+	recallDone := make(chan struct{})
+	go func() {
+		defer close(recallDone)
+		chat.RunRecallOutbox(runCtx)
+	}()
 
 	// 以 HTTPS 启动 HTTP 服务(放后台协程,不阻塞主流程)。
 	go func() {
@@ -66,6 +74,8 @@ func main() {
 	<-quit
 
 	// 收到退出信号,按依赖顺序清理资源
+	cancelRun()
+	<-recallDone
 	if kafkaConfig.MessageMode == "kafka" {
 		kafka.KafkaService.KafkaClose()
 	}

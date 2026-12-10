@@ -45,6 +45,11 @@ const routes = [
     component: () => import('../views/chat/session/SessionList.vue')
   },
   {
+    path: '/moments',
+    name: 'Moments',
+    component: () => import('../views/moments/MomentsFeed.vue')
+  },
+  {
     path: '/manager',
     name: 'Manager',
     component: () => import('../views/manager/Manager.vue')
