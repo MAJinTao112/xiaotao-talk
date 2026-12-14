@@ -85,7 +85,7 @@ func main() {
 	fmt.Printf("HTTP load test: concurrency=%d duration=%s scenarios=%s\n", *concurrency, *duration, scenarioNames(scenarios))
 	suite, elapsed := loadtest.Run(*duration, *concurrency, *maxSamples, operation)
 	reports := suite.Reports(elapsed)
-	loadtest.Print("xiaotao talk HTTP -> Gin -> T-RPC-Go -> storage", elapsed, reports)
+	loadtest.Print("xiaotao talk HTTP -> Gin -> gRPC -> storage", elapsed, reports)
 
 	metadata := map[string]interface{}{
 		"base_url":    *baseURL,

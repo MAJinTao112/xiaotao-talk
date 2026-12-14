@@ -158,6 +158,9 @@ func TestAuthenticatedChat(t *testing.T) {
 	post(t, a, base, "/user/updateUserInfo", map[string]string{"uuid": recipient.Uuid}, 403, 403)
 	history := map[string]string{"user_one_id": sender.Uuid, "user_two_id": recipient.Uuid}
 	post(t, operator, base, "/message/getMessageList", history, 403, 403)
+	// Direct Protobuf binding accepts int32; the service must still reject
+	// values that do not fit the legacy int8 instead of silently truncating.
+	post(t, a, base, "/group/createGroup", map[string]any{"name": "Invalid group", "add_mode": 256}, 400, 400)
 	post(t, a, base, "/group/createGroup", map[string]any{"name": "Auth test group", "add_mode": 0}, 200, 200)
 	var group model.GroupInfo
 	if err := dao.GormDB.First(&group, "owner_id = ?", sender.Uuid).Error; err != nil {

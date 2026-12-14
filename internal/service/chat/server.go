@@ -1,6 +1,7 @@
 package chat
 
 import (
+	"context"
 	"go.uber.org/zap"
 	"xiaotao-talk/pkg/constants"
 	"xiaotao-talk/pkg/zlog"
@@ -21,8 +22,14 @@ var ChatServer = &Server{
 	Transmit: make(chan channelMessage, constants.CHANNEL_SIZE),
 }
 
-func (s *Server) Start() {
-	for job := range s.Transmit {
+func (s *Server) Start(ctx context.Context) {
+	for {
+		var job channelMessage
+		select {
+		case <-ctx.Done():
+			return
+		case job = <-s.Transmit:
+		}
 		outcome, err := safeProcessChatMessage(job.data, onlineClients)
 		if job.result != nil {
 			job.result <- err

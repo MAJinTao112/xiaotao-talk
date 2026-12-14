@@ -54,12 +54,64 @@ type StaticSrcConfig struct {
 }
 
 type RPCConfig struct {
-	Enabled              bool     `toml:"enabled"`
-	EtcdEndpoints        []string `toml:"etcdEndpoints"`
-	ListenAddr           string   `toml:"listenAddr"`
-	AdvertiseAddr        string   `toml:"advertiseAddr"`
-	RegistryTTL          int64    `toml:"registryTTL"`
-	ClientTimeoutSeconds int      `toml:"clientTimeoutSeconds"`
+	EtcdEndpoints        []string        `toml:"etcdEndpoints"`
+	Namespace            string          `toml:"namespace"`
+	RegistryTTL          int64           `toml:"registryTTL"`
+	ClientTimeoutSeconds int             `toml:"clientTimeoutSeconds"`
+	User                 ServiceEndpoint `toml:"user"`
+	Chat                 ServiceEndpoint `toml:"chat"`
+	Moment               ServiceEndpoint `toml:"moment"`
+}
+
+type ServiceEndpoint struct {
+	ListenAddr    string `toml:"listenAddr"`
+	AdvertiseAddr string `toml:"advertiseAddr"`
+	HTTPListen    string `toml:"httpListen"`
+	HTTPURL       string `toml:"httpURL"`
+}
+
+func (c RPCConfig) Endpoint(service string) ServiceEndpoint {
+	var e ServiceEndpoint
+	var grpcPort, httpPort string
+	switch service {
+	case "user":
+		e, grpcPort = c.User, "9101"
+	case "chat":
+		e, grpcPort, httpPort = c.Chat, "9102", "8001"
+	case "moment":
+		e, grpcPort, httpPort = c.Moment, "9103", "8002"
+	default:
+		panic("unknown service: " + service)
+	}
+	if e.ListenAddr == "" {
+		e.ListenAddr = "127.0.0.1:" + grpcPort
+	}
+	if e.AdvertiseAddr == "" {
+		e.AdvertiseAddr = e.ListenAddr
+	}
+	if httpPort != "" {
+		if e.HTTPListen == "" {
+			e.HTTPListen = "127.0.0.1:" + httpPort
+		}
+		if e.HTTPURL == "" {
+			e.HTTPURL = "http://127.0.0.1:" + httpPort
+		}
+	}
+	return e
+}
+
+func (c RPCConfig) RegistryTarget(service string) string {
+	if c.Namespace == "" {
+		return "xiaotao-talk/grpc/v1/" + service
+	}
+	return c.Namespace + "/" + service
+}
+
+func (c RPCConfig) RegistryEndpoints() []string {
+	if len(c.EtcdEndpoints) == 0 {
+		return []string{"127.0.0.1:2379"}
+	}
+	return c.EtcdEndpoints
 }
 
 type Config struct {

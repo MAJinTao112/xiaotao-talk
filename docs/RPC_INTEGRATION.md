@@ -1,116 +1,60 @@
-# xiaotao talk × T-RPC-Go × Kafka
+# gRPC 服务拆分
 
-xiaotao talk 已把普通 JSON 业务接口接入自研 `T-RPC-Go`。实时聊天支持 Kafka 与内存 Channel 两种可切换传输，默认使用 Kafka；两种模式复用同一套落库、缓存和推送逻辑。
+一个仓库、四个独立 Go 进程，浏览器接口不变：
 
-## 架构
+| 程序 | 本机默认端口 | 职责 |
+| --- | --- | --- |
+| `cmd/gateway` | HTTPS 8000 | 浏览器入口、Cookie 校验、限流、业务请求转发 |
+| `cmd/user` | gRPC 9101 | 账号、资料、登录 JWT 签发与撤销 |
+| `cmd/chat` | gRPC 9102、HTTP 8001 | 好友、群组、会话、消息、图片、WebSocket、消息处理和撤回补偿 |
+| `cmd/moment` | gRPC 9103、HTTP 8002 | 动态、评论、点赞和受保护媒体 |
 
-```text
-Vue
- ├─ HTTPS → Gin API Gateway
- │           ├─ T-RPC-Go → UserService
- │           ├─ T-RPC-Go → ContactService
- │           ├─ T-RPC-Go → GroupService
- │           ├─ T-RPC-Go → SessionService
- │           └─ T-RPC-Go → MessageService
- │                         └─ GORM / Redis → MySQL
- └─ WebSocket ┬→ Kafka(chat_message, 3 partitions) → Consumer ┐
-              └→ Channel(单进程内存队列)                     ├→ 共享消息处理器
-                                                             └→ MySQL + Redis + WebSocket push
-```
+网关通过 etcd 发现三组 gRPC 地址。浏览器仍然连接原来的 HTTPS API 和 `/wss`；网关把 WebSocket 和媒体请求代理到对应服务。WebSocket 连接和消费者同在 Chat 进程，不依赖跨节点广播。
 
-五个领域服务当前注册在同一个 RPC 进程、同一个 `9100` 端口；这是可拆分的模块化部署，不等同于五个独立微服务实例。
+动态服务通过 Chat gRPC 获取好友可见范围，并通过 User gRPC 批量取昵称、头像。普通业务权限在业务服务端校验，接收方只信任由网关签名的登录身份，不信任浏览器提交的操作者 ID。
 
-文件和头像上传仍由 Gin 直接处理，因为当前 T-RPC-Go 只支持普通请求/响应，不支持文件流。WebSocket 连接和 WebRTC 信令也保留在网关实时链路中。
+## 本地运行
 
-## RPC 调用协议
+在根目录启动依赖容器，再用四个终端或 GoLand 分别启动。首次启动准备配置、JWT 密钥及本地 HTTPS 证书，参见 [README](../README.md)。
 
-网关使用 etcd 发现服务，再通过 T-RPC-Go 的 TCP 长连接调用统一 `Call` 方法：
-
-```json
-{
-  "operation": "GetUserInfo",
-  "payload": {"uuid": "U_RPC_TEST_001"}
-}
-```
-
-响应统一为：
-
-```json
-{
-  "message": "获取用户信息成功",
-  "code": 200,
-  "data": {}
-}
-```
-
-RPC 是强依赖：网关启动时必须连接 etcd，调用失败不会静默回退成本地 Service。
-
-## Kafka 消息链路
-
-- `messageMode = "kafka"` 使用 Kafka 主链路；`messageMode = "channel"` 使用单进程内存队列。
-- Producer 使用 `RequiredAcks=all`。
-- Kafka Key 使用 `session_id`，同一会话进入相同分区并保持分区内有序。
-- Consumer Group 为 `chat`，负责消息落库和在线 WebSocket 推送。
-- 本地开发 Topic 为 `chat_message`，默认 3 个分区。
-
-## 本地启动
-
-Go 会通过 `go.mod` 下载已发布的框架版本。网关和 RPC 服务使用 [README 中的同一份本地签名密钥](../README.md#goland-本地开发)。
-
-```bash
-# 1. 基础设施
-docker compose -f deploy/docker-compose.dev.yml up -d
-
-# 2. RPC 领域服务
-go run ./cmd/rpc_service
-
-# 3. HTTPS / WebSocket 网关（另开终端）
+```sh
+docker compose -f deploy/docker-compose.dev.yml up -d --wait
+go run ./cmd/user
+go run ./cmd/chat
+go run ./cmd/moment
 go run ./cmd/gateway
 ```
 
-本地配置位于 `configs/config_local.toml`；也可以通过 `XIAOTAO_TALK_CONFIG` 指定其他配置文件。网关使用 `certs/server.crt` 与 `certs/server.key`。
+`configs/config_local.toml` 旧版 `[rpcConfig]` 的 `listenAddr`、`advertiseAddr` 和 `enabled` 不再使用。本机可沿用原来的数据库、Redis、Kafka 配置；未设置的服务地址使用上表默认值。使用 `docker compose -f deploy/docker-compose.dev.yml exec -T etcd etcdctl get xiaotao-talk/grpc/v1/ --prefix` 可检查三组注册地址。
 
-## 快速验证
-
-```bash
-# 确认五个服务已注册
-docker compose -f deploy/docker-compose.dev.yml exec -T etcd etcdctl get /T-RPC-Go/services/ --prefix
-
-# 确认受保护接口未登录返回 401；登录后用浏览器访问同一接口
-curl -k https://127.0.0.1:8000/user/getUserInfo \
-  -H 'Content-Type: application/json' \
-  -d '{}'
-
-# 确认 Kafka Topic 与 3 个分区
-docker compose -f deploy/docker-compose.dev.yml exec -T kafka /opt/kafka/bin/kafka-topics.sh \
-  --bootstrap-server localhost:9092 \
-  --describe --topic chat_message
-
-# RPC 五领域 + WebSocket/Kafka/落库/回显自动化集成测试
-# 仅使用隔离的本机 *_auth_test 数据库，测试会创建临时账号和消息
-XIAOTAO_TALK_CONFIG=/path/to/isolated-test.toml XIAOTAO_E2E_URL=https://127.0.0.1:8000 \
-  go test -tags=integration ./test/e2e -v
-```
-
-将 `configs/config_local.toml` 的 `messageMode` 分别设置为 `channel` 和 `kafka` 后重启网关，可用同一条集成测试验证两套传输。消息落库、Redis 缓存、单聊/群聊推送和 WebRTC 信令处理统一位于 `internal/service/chat/message_processor.go`。
-
-## 配置
-
-| 配置 | 作用 |
+| 配置 | 用途 |
 | --- | --- |
-| `rpcConfig.enabled` | 必须为 `true` |
-| `rpcConfig.etcdEndpoints` | etcd 服务发现地址 |
-| `rpcConfig.listenAddr` | RPC 服务监听地址 |
-| `rpcConfig.advertiseAddr` | 注册到 etcd、供网关连接的地址 |
-| `rpcConfig.registryTTL` | etcd 租约秒数 |
-| `rpcConfig.clientTimeoutSeconds` | 完整 RPC 请求超时 |
-| `kafkaConfig.messageMode` | `kafka` 或 `channel`，默认推荐 Kafka |
-| `kafkaConfig.hostPort` | Kafka Broker 地址 |
+| `rpcConfig.etcdEndpoints` | 服务发现地址 |
+| `rpcConfig.namespace` | 注册键前缀，默认 `xiaotao-talk/grpc/v1` |
+| `rpcConfig.{user,chat,moment}.listenAddr` | 进程绑定的本地 gRPC 地址 |
+| `rpcConfig.{user,chat,moment}.advertiseAddr` | 注册给其他服务访问的地址，容器中用服务名 |
+| `rpcConfig.{chat,moment}.httpListen/httpURL` | 内部 HTTP 绑定地址及网关代理目标 |
+| `rpcConfig.registryTTL/clientTimeoutSeconds` | etcd 租约（默认 10 秒）/ RPC 超时（默认 3 秒） |
+| `kafkaConfig.messageMode` | `kafka` 或 `channel`，切换后重启 Chat |
 
-跨容器或跨服务器部署时，`advertiseAddr`、etcd、Kafka、MySQL 和 Redis 地址不能写 `127.0.0.1`，应改为网关可访问的容器名或内网地址。
+## gRPC 契约和安全边界
 
-## 当前边界
+[proto/chat.proto](../proto/chat.proto) 定义六组业务接口与内部协作方法。网关把浏览器的 JSON 请求直接绑定到生成的 Protobuf 请求结构，再调用对应的 gRPC 方法；没有字符串分发或中间 JSON 转码。`Reply.data_json` 仍沿用旧 HTTP 响应数据形状，让 Vue 前端保持兼容。修改契约后使用 `protoc`、`protoc-gen-go` 和 `protoc-gen-go-grpc` 运行 `go generate ./pkg/rpcapi`，提交生成的 Go 文件。
 
-- RPC 使用网关请求签名，传输层仍未启用 TLS；只能在受控内网使用。暂不支持链路追踪和代码生成。
-- Kafka 消费尚未实现 DLQ、幂等键与数据库/Kafka 事务。
-- 多网关实例需要额外的用户在线路由或独立推送服务，避免消息被不持有目标 WebSocket 的实例消费。
+内部 unary RPC 通过拦截器校验覆盖方法、操作者、时间和请求体的 HMAC；签名不是加密，也不是完整防重放。默认只绑定回环地址；Docker 预览仅在项目内部网络监听，不发布业务服务端口。当前不要跨不受信的网络直连；跨主机部署前需补齐传输层 TLS/mTLS（包括内部 HTTP 代理链路）及网络隔离。浏览器到网关仍是 HTTPS/WSS。
+
+## 消息与存储边界
+
+- Kafka 和 Channel 是同一处理器的两种入口。Kafka 才有持久队列和消费位点；以规范化会话键做分区键，持久化/处理成功后提交。临时故障退避重试，永久错误先写死信 Topic。
+- WebRTC 的信令通过 WebSocket 转发，媒体由浏览器直连或走 Coturn；本轮不修改前端媒体传输逻辑。
+- 目前共享一个 MySQL schema、Redis，预览共享已有媒体卷。不新增表、不清库；现有 AutoMigrate 和回填由数据库级启动锁串行化。部分存量耦合（例如封禁/删除用户后清理会话关系、Chat 查询用户状态）仍直接访问共享库，暂未做每服务独立数据库。
+- 当前每个环境只部署一个 Chat 实例。多实例前需解决在线连接路由、跨节点推送和单账号连接管理，不能仅复制进程。
+
+## 回归测试
+
+使用本机隔离的 `*_auth_test` 数据库、独立 Redis DB 和 Kafka Topic。分别启动两种消息模式的 Chat，运行：
+
+```sh
+XIAOTAO_TALK_CONFIG=/path/to/isolated-test.toml XIAOTAO_E2E_URL=https://127.0.0.1:8000 \
+  go test -v -tags=integration -count=1 ./test/e2e/...
+```

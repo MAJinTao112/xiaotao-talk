@@ -1,58 +1,65 @@
 package rpcservice
 
 import (
+	"context"
+
 	"xiaotao-talk/internal/dto/request"
 	gormservice "xiaotao-talk/internal/service/gorm"
 	"xiaotao-talk/pkg/rpcapi"
 )
 
-type SessionService struct{}
+type SessionService struct {
+	rpcapi.UnimplementedSessionServiceServer
+}
 
-func (s *SessionService) Call(req *rpcapi.Request, reply *rpcapi.Reply) error {
-	switch req.Operation {
-	case "OpenSession":
-		input, err := decode[request.OpenSessionRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.SessionService.OpenSession(input)
-		return set(reply, message, code, data)
-	case "GetUserSessionList":
-		input, err := decode[request.OwnlistRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.SessionService.GetUserSessionList(input.OwnerId)
-		return set(reply, message, code, data)
-	case "GetGroupSessionList":
-		input, err := decode[request.OwnlistRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.SessionService.GetGroupSessionList(input.OwnerId)
-		return set(reply, message, code, data)
-	case "DeleteSession":
-		input, err := decode[request.DeleteSessionRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.SessionService.DeleteSession(input.OwnerId, input.SessionId)
-		return set(reply, message, code, nil)
-	case "CheckOpenSessionAllowed":
-		input, err := decode[request.CreateSessionRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.SessionService.CheckOpenSessionAllowed(input.SendId, input.ReceiveId)
-		return set(reply, message, code, data)
-	case "MarkRead":
-		input, err := decode[request.MarkReadRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.SessionService.MarkRead(input.UserId, input.TargetId, input.ReadSeq)
-		return set(reply, message, code, data)
-	default:
-		return unsupported(rpcapi.SessionService, req.Operation)
+func (s *SessionService) OpenSession(ctx context.Context, req *rpcapi.OpenSessionRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
 	}
+	input := request.OpenSessionRequest{
+		SendId:    req.GetSendId(),
+		ReceiveId: req.GetReceiveId(),
+	}
+	message, data, code := gormservice.SessionService.OpenSession(input)
+	return reply(message, code, data)
+}
+
+func (s *SessionService) GetUserSessionList(ctx context.Context, req *rpcapi.OwnlistRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.SessionService.GetUserSessionList(req.GetOwnerId())
+	return reply(message, code, data)
+}
+
+func (s *SessionService) GetGroupSessionList(ctx context.Context, req *rpcapi.OwnlistRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.SessionService.GetGroupSessionList(req.GetOwnerId())
+	return reply(message, code, data)
+}
+
+func (s *SessionService) DeleteSession(ctx context.Context, req *rpcapi.DeleteSessionRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.SessionService.DeleteSession(req.GetOwnerId(), req.GetSessionId())
+	return reply(message, code, nil)
+}
+
+func (s *SessionService) CheckOpenSessionAllowed(ctx context.Context, req *rpcapi.CreateSessionRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.SessionService.CheckOpenSessionAllowed(req.GetSendId(), req.GetReceiveId())
+	return reply(message, code, data)
+}
+
+func (s *SessionService) MarkRead(ctx context.Context, req *rpcapi.MarkReadRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.SessionService.MarkRead(req.GetUserId(), req.GetTargetId(), req.GetReadSeq())
+	return reply(message, code, data)
 }

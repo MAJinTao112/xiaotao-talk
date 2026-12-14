@@ -2,54 +2,53 @@ package v1
 
 import (
 	"github.com/gin-gonic/gin"
-	"xiaotao-talk/internal/dto/request"
 	"xiaotao-talk/pkg/rpcapi"
 )
 
 func Register(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "Register", &request.RegisterRequest{})
+	accountRPC(c, &rpcapi.RegisterRequest{}, businessRPC.User().Register, "Register", loginSuccess)
 }
 
 func Login(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "Login", &request.LoginRequest{})
+	accountRPC(c, &rpcapi.LoginRequest{}, businessRPC.User().Login, "Login", loginSuccess)
 }
 
 func SmsLogin(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "SmsLogin", &request.SmsLoginRequest{})
+	accountRPC(c, &rpcapi.SmsLoginRequest{}, businessRPC.User().SmsLogin, "SmsLogin", loginSuccess)
 }
 
 func ResetPassword(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "ResetPassword", &request.ResetPasswordRequest{})
+	accountRPC(c, &rpcapi.ResetPasswordRequest{}, businessRPC.User().ResetPassword, "ResetPassword", passwordResetSuccess)
 }
 
 func UpdateUserInfo(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "UpdateUserInfo", &request.UpdateUserInfoRequest{})
+	bindAndCallRPC(c, &rpcapi.UpdateUserInfoRequest{}, businessRPC.User().UpdateUserInfo)
 }
 
 func GetUserInfoList(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "GetUserInfoList", &request.GetUserInfoListRequest{})
+	bindAndCallRPC(c, &rpcapi.GetUserInfoListRequest{}, businessRPC.User().GetUserInfoList)
 }
 
 func AbleUsers(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "AbleUsers", &request.AbleUsersRequest{})
+	changeAccounts(c, businessRPC.User().AbleUsers)
 }
 
 func DisableUsers(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "DisableUsers", &request.AbleUsersRequest{})
+	changeAccounts(c, businessRPC.User().DisableUsers)
 }
 
 func GetUserInfo(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "GetUserInfo", &request.GetUserInfoRequest{})
+	bindAndCallRPC(c, &rpcapi.GetUserInfoRequest{}, businessRPC.User().GetUserInfo)
 }
 
 func DeleteUsers(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "DeleteUsers", &request.AbleUsersRequest{})
+	changeAccounts(c, businessRPC.User().DeleteUsers)
 }
 
 func SetAdmin(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "SetAdmin", &request.AbleUsersRequest{})
+	bindAndCallRPC(c, &rpcapi.AbleUsersRequest{}, businessRPC.User().SetAdmin)
 }
 
 func SendSmsCode(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.UserService, "SendSmsCode", &request.SendSmsCodeRequest{})
+	accountRPC(c, &rpcapi.SendSmsCodeRequest{}, businessRPC.User().SendSmsCode, "SendSmsCode", nil)
 }

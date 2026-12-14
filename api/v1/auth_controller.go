@@ -2,6 +2,7 @@ package v1
 
 import (
 	"crypto/sha256"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"net/http"
@@ -10,22 +11,20 @@ import (
 	"time"
 
 	"github.com/gin-gonic/gin"
-	"xiaotao-talk/internal/access"
 	"xiaotao-talk/internal/auth"
-	"xiaotao-talk/internal/model"
-	"xiaotao-talk/internal/service/chat"
 	myredis "xiaotao-talk/internal/service/redis"
+	"xiaotao-talk/pkg/rpcapi"
 )
 
 const (
 	claimsKey = "auth-claims"
-	actorKey  = "auth-actor"
 )
 
 var loginSessions *auth.Manager
 
-func ConfigureAuth(key []byte) {
-	loginSessions = auth.NewManager(key, myredis.Sessions{}, 30*time.Minute)
+func ConfigureAuth(key []byte) *auth.Manager {
+	loginSessions = auth.NewManager(key, myredis.Sessions{}, auth.SessionTTL)
+	return loginSessions
 }
 
 func OriginAllowed(r *http.Request) bool {
@@ -70,18 +69,12 @@ func RequireAuth(c *gin.Context) {
 		}
 		return
 	}
-	actor, err := access.User(c.Request.Context(), claims.Subject)
-	if errors.Is(err, access.ErrForbidden) {
-		authError(c, http.StatusUnauthorized)
-		return
-	}
-	if err != nil {
-		authError(c, http.StatusServiceUnavailable)
-		return
-	}
 	c.Set(claimsKey, claims)
-	c.Set(actorKey, actor)
 	c.Next()
+}
+
+func CurrentClaims(c *gin.Context) *auth.Claims {
+	return c.MustGet(claimsKey).(*auth.Claims)
 }
 
 func authError(c *gin.Context, status int) {
@@ -94,6 +87,8 @@ func authError(c *gin.Context, status int) {
 	c.AbortWithStatusJSON(status, gin.H{"code": status, "message": message})
 }
 
+func AuthError(c *gin.Context, status int) { authError(c, status) }
+
 func setSessionCookie(c *gin.Context, token string, maxAge int) {
 	http.SetCookie(c.Writer, &http.Cookie{
 		Name: auth.CookieName, Value: token, Path: "/", MaxAge: maxAge,
@@ -101,37 +96,40 @@ func setSessionCookie(c *gin.Context, token string, maxAge int) {
 	})
 }
 
-func startLogin(c *gin.Context, data any) bool {
-	profile, _ := data.(map[string]any)
-	userID, _ := profile["uuid"].(string)
-	if userID == "" || loginSessions == nil {
+func startLogin(c *gin.Context, data json.RawMessage) bool {
+	var profile struct {
+		UserID string `json:"uuid"`
+	}
+	if json.Unmarshal(data, &profile) != nil || profile.UserID == "" {
 		authError(c, http.StatusServiceUnavailable)
 		return false
 	}
-	token, claims, err := loginSessions.Issue(c.Request.Context(), userID)
+	session, err := businessRPC.User().IssueLogin(c.Request.Context(), &rpcapi.UserID{UserId: profile.UserID})
 	if err != nil {
 		authError(c, http.StatusServiceUnavailable)
 		return false
 	}
-	chat.CloseOtherSession(userID, claims.ID)
-	setSessionCookie(c, token, int(time.Until(claims.ExpiresAt.Time).Seconds()))
+	closeChatSessions(c, &rpcapi.CloseSessionsRequest{
+		UserIds: []string{profile.UserID}, SessionId: session.SessionId, KeepCurrent: true,
+	})
+	setSessionCookie(c, session.Token, int(time.Until(time.Unix(session.ExpiresAt, 0)).Seconds()))
 	c.Header("Cache-Control", "no-store")
 	return true
 }
 
 func Logout(c *gin.Context) {
-	claims := c.MustGet(claimsKey).(*auth.Claims)
-	if err := loginSessions.Revoke(c.Request.Context(), claims); err != nil {
+	claims := CurrentClaims(c)
+	if _, err := businessRPC.User().RevokeLogin(c.Request.Context(), &rpcapi.RevokeLoginRequest{
+		UserId: claims.Subject, SessionId: claims.ID,
+	}); err != nil {
 		authError(c, http.StatusServiceUnavailable)
 		return
 	}
-	chat.CloseSession(claims.Subject, claims.ID)
+	closeChatSessions(c, &rpcapi.CloseSessionsRequest{
+		UserIds: []string{claims.Subject}, SessionId: claims.ID,
+	})
 	setSessionCookie(c, "", -1)
 	JsonBack(c, "已退出登录", 0, nil)
-}
-
-func currentActor(c *gin.Context) model.UserInfo {
-	return c.MustGet(actorKey).(model.UserInfo)
 }
 
 func allowAccountAttempt(c *gin.Context, operation, telephone string) bool {

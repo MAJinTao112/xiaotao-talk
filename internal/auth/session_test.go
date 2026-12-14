@@ -49,7 +49,7 @@ func TestSessionValidation(t *testing.T) {
 		}
 	}
 	reject(first)
-	if err := m.Revoke(ctx, firstClaims); err != nil {
+	if err := m.Revoke(ctx, firstClaims.Subject, firstClaims.ID); err != nil {
 		t.Fatal(err)
 	}
 	if _, err := m.Verify(ctx, second); err != nil {
@@ -61,7 +61,7 @@ func TestSessionValidation(t *testing.T) {
 	expiredClaims.ExpiresAt = jwt.NewNumericDate(time.Now().Add(-time.Second))
 	expired, _ := jwt.NewWithClaims(jwt.SigningMethodHS256, &expiredClaims).SignedString(key)
 	reject(expired)
-	if err := m.Revoke(ctx, secondClaims); err != nil {
+	if err := m.Revoke(ctx, secondClaims.Subject, secondClaims.ID); err != nil {
 		t.Fatal(err)
 	}
 	reject(second)

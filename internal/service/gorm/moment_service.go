@@ -24,9 +24,19 @@ import (
 	"xiaotao-talk/pkg/zlog"
 )
 
-type momentService struct{}
+type MomentDirectory interface {
+	ActiveUser(context.Context, string) (model.UserInfo, error)
+	CanView(context.Context, string, string) error
+	VisibleAuthors(context.Context, string) ([]string, error)
+	Profiles(context.Context, []string) (map[string]model.UserInfo, error)
+}
+
+type momentService struct{ directory MomentDirectory }
 
 var MomentService = new(momentService)
+
+// ConfigureMomentDirectory is called before the Moment listeners start.
+func ConfigureMomentDirectory(directory MomentDirectory) { MomentService.directory = directory }
 
 const (
 	defaultMomentPageLimit = 10
@@ -71,7 +81,7 @@ func (s *momentService) UploadMomentImage(c *gin.Context, ownerID string) (strin
 		FileSize:    saved.Size,
 		CreatedAt:   time.Now(),
 	}
-	if err := dao.GormDB.Create(&record).Error; err != nil {
+	if err := dao.GormDB.WithContext(c.Request.Context()).Create(&record).Error; err != nil {
 		_ = os.Remove(saved.AbsPath)
 		zlog.Error(err.Error())
 		return constants.SYSTEM_ERROR, nil, -1
@@ -96,7 +106,7 @@ func (s *momentService) ServeMomentImage(c *gin.Context, actorID, mediaKey strin
 	}
 
 	var media model.MomentMedia
-	if err := dao.GormDB.Where("media_key = ?", mediaKey).First(&media).Error; err != nil {
+	if err := dao.GormDB.WithContext(c.Request.Context()).Where("media_key = ?", mediaKey).First(&media).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"code": 404, "message": "图片不存在"})
 			return
@@ -114,7 +124,7 @@ func (s *momentService) ServeMomentImage(c *gin.Context, actorID, mediaKey strin
 		}
 	} else {
 		var moment model.Moment
-		if err := dao.GormDB.Where("uuid = ?", media.MomentUuid).First(&moment).Error; err != nil {
+		if err := dao.GormDB.WithContext(c.Request.Context()).Where("uuid = ?", media.MomentUuid).First(&moment).Error; err != nil {
 			if errors.Is(err, gorm.ErrRecordNotFound) {
 				// Moment was deleted or does not exist: old image links become inaccessible immediately.
 				c.AbortWithStatusJSON(http.StatusNotFound, gin.H{"code": 404, "message": "动态不存在或已删除"})
@@ -124,7 +134,7 @@ func (s *momentService) ServeMomentImage(c *gin.Context, actorID, mediaKey strin
 			c.AbortWithStatusJSON(http.StatusInternalServerError, gin.H{"code": 500, "message": constants.SYSTEM_ERROR})
 			return
 		}
-		if err := access.CanViewMoment(c.Request.Context(), actorID, moment.UserId); err != nil {
+		if err := s.directory.CanView(c.Request.Context(), actorID, moment.UserId); err != nil {
 			if errors.Is(err, access.ErrForbidden) {
 				c.AbortWithStatusJSON(http.StatusForbidden, gin.H{"code": 403, "message": "无权查看该动态图片"})
 			} else {
@@ -163,7 +173,7 @@ func (s *momentService) ServeMomentImage(c *gin.Context, actorID, mediaKey strin
 }
 
 // CreateMoment publishes a new text/image moment owned by req.UserId.
-func (s *momentService) CreateMoment(req request.CreateMomentRequest) (string, *respond.MomentItemRespond, int) {
+func (s *momentService) CreateMoment(ctx context.Context, req request.CreateMomentRequest) (string, *respond.MomentItemRespond, int) {
 	content := strings.TrimSpace(req.Content)
 	if utf8.RuneCountInString(content) > maxMomentContentRunes {
 		return "动态文字不能超过1000字", nil, -2
@@ -189,14 +199,6 @@ func (s *momentService) CreateMoment(req request.CreateMomentRequest) (string, *
 		return "动态内容或图片至少填写一项", nil, -2
 	}
 
-	if _, err := access.User(context.Background(), req.UserId); err != nil {
-		if errors.Is(err, access.ErrForbidden) {
-			return "账号状态异常", nil, -3
-		}
-		zlog.Error(err.Error())
-		return constants.SYSTEM_ERROR, nil, -1
-	}
-
 	rawKeys, err := json.Marshal(cleanKeys)
 	if err != nil {
 		return constants.SYSTEM_ERROR, nil, -1
@@ -204,7 +206,7 @@ func (s *momentService) CreateMoment(req request.CreateMomentRequest) (string, *
 
 	var created model.Moment
 	var badMediaMsg string
-	txErr := dao.GormDB.Transaction(func(tx *gorm.DB) error {
+	txErr := dao.GormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
 		momentUUID := fmt.Sprintf("MO%s", random.GetNowAndLenRandomString(10))
 		if len(cleanKeys) > 0 {
 			var medias []model.MomentMedia
@@ -247,7 +249,7 @@ func (s *momentService) CreateMoment(req request.CreateMomentRequest) (string, *
 		return badMediaMsg, nil, -2
 	}
 
-	items, err := hydrateMoments([]model.Moment{created}, req.UserId)
+	items, err := s.hydrateMoments(ctx, []model.Moment{created}, req.UserId)
 	if err != nil || len(items) == 0 {
 		if err != nil {
 			zlog.Error(err.Error())
@@ -259,9 +261,8 @@ func (s *momentService) CreateMoment(req request.CreateMomentRequest) (string, *
 
 // ListMoments returns reverse-chronological moments visible to req.UserId
 // (only self and active mutual friends).
-func (s *momentService) ListMoments(req request.ListMomentsRequest) (string, *respond.ListMomentsRespond, int) {
-	ctx := context.Background()
-	authorIDs, err := access.VisibleMomentAuthorIDs(ctx, req.UserId)
+func (s *momentService) ListMoments(ctx context.Context, req request.ListMomentsRequest) (string, *respond.ListMomentsRespond, int) {
+	authorIDs, err := s.directory.VisibleAuthors(ctx, req.UserId)
 	if err != nil {
 		if errors.Is(err, access.ErrForbidden) {
 			return "无权访问动态", nil, -3
@@ -271,7 +272,7 @@ func (s *momentService) ListMoments(req request.ListMomentsRequest) (string, *re
 	}
 
 	limit := normalizeMomentLimit(req.Limit)
-	query := dao.GormDB.Model(&model.Moment{}).Where("user_id IN ?", authorIDs)
+	query := dao.GormDB.WithContext(ctx).Model(&model.Moment{}).Where("user_id IN ?", authorIDs)
 	if req.BeforeId > 0 {
 		query = query.Where("id < ?", req.BeforeId)
 	}
@@ -291,7 +292,7 @@ func (s *momentService) ListMoments(req request.ListMomentsRequest) (string, *re
 		nextBeforeID = rows[len(rows)-1].Id
 	}
 
-	items, err := hydrateMoments(rows, req.UserId)
+	items, err := s.hydrateMoments(ctx, rows, req.UserId)
 	if err != nil {
 		zlog.Error(err.Error())
 		return constants.SYSTEM_ERROR, nil, -1
@@ -305,12 +306,12 @@ func (s *momentService) ListMoments(req request.ListMomentsRequest) (string, *re
 
 // GetMomentDetail loads a single moment after checking non-deleted state and
 // viewer visibility permission.
-func (s *momentService) GetMomentDetail(req request.MomentDetailRequest) (string, *respond.MomentItemRespond, int) {
-	moment, errMsg, code := loadAccessibleMoment(context.Background(), req.UserId, req.MomentUuid)
+func (s *momentService) GetMomentDetail(ctx context.Context, req request.MomentDetailRequest) (string, *respond.MomentItemRespond, int) {
+	moment, errMsg, code := s.loadAccessibleMoment(ctx, req.UserId, req.MomentUuid)
 	if code != 0 {
 		return errMsg, nil, code
 	}
-	items, err := hydrateMoments([]model.Moment{moment}, req.UserId)
+	items, err := s.hydrateMoments(ctx, []model.Moment{moment}, req.UserId)
 	if err != nil || len(items) == 0 {
 		if err != nil {
 			zlog.Error(err.Error())
@@ -322,12 +323,12 @@ func (s *momentService) GetMomentDetail(req request.MomentDetailRequest) (string
 
 // ToggleLike likes or unlikes a moment visible to req.UserId, relying on the
 // database unique constraint (moment_uuid, user_id) to prevent duplicate likes.
-func (s *momentService) ToggleLike(req request.ToggleMomentLikeRequest) (string, *respond.MomentItemRespond, int) {
+func (s *momentService) ToggleLike(ctx context.Context, req request.ToggleMomentLikeRequest) (string, *respond.MomentItemRespond, int) {
 	action := strings.ToLower(strings.TrimSpace(req.Action))
 	if action != "like" && action != "unlike" {
 		return "无效的点赞操作", nil, -2
 	}
-	moment, errMsg, code := loadAccessibleMoment(context.Background(), req.UserId, req.MomentUuid)
+	moment, errMsg, code := s.loadAccessibleMoment(ctx, req.UserId, req.MomentUuid)
 	if code != 0 {
 		return errMsg, nil, code
 	}
@@ -338,7 +339,7 @@ func (s *momentService) ToggleLike(req request.ToggleMomentLikeRequest) (string,
 			UserId:     req.UserId,
 			CreatedAt:  time.Now(),
 		}
-		if err := dao.GormDB.Clauses(clause.OnConflict{
+		if err := dao.GormDB.WithContext(ctx).Clauses(clause.OnConflict{
 			Columns:   []clause.Column{{Name: "moment_uuid"}, {Name: "user_id"}},
 			DoNothing: true,
 		}).Create(&like).Error; err != nil {
@@ -346,14 +347,14 @@ func (s *momentService) ToggleLike(req request.ToggleMomentLikeRequest) (string,
 			return constants.SYSTEM_ERROR, nil, -1
 		}
 	} else {
-		if err := dao.GormDB.Where("moment_uuid = ? AND user_id = ?", moment.Uuid, req.UserId).
+		if err := dao.GormDB.WithContext(ctx).Where("moment_uuid = ? AND user_id = ?", moment.Uuid, req.UserId).
 			Delete(&model.MomentLike{}).Error; err != nil {
 			zlog.Error(err.Error())
 			return constants.SYSTEM_ERROR, nil, -1
 		}
 	}
 
-	items, err := hydrateMoments([]model.Moment{moment}, req.UserId)
+	items, err := s.hydrateMoments(ctx, []model.Moment{moment}, req.UserId)
 	if err != nil || len(items) == 0 {
 		if err != nil {
 			zlog.Error(err.Error())
@@ -367,7 +368,7 @@ func (s *momentService) ToggleLike(req request.ToggleMomentLikeRequest) (string,
 }
 
 // AddComment appends a comment to a moment visible to req.UserId.
-func (s *momentService) AddComment(req request.CommentMomentRequest) (string, *respond.MomentItemRespond, int) {
+func (s *momentService) AddComment(ctx context.Context, req request.CommentMomentRequest) (string, *respond.MomentItemRespond, int) {
 	content := strings.TrimSpace(req.Content)
 	if content == "" {
 		return "评论内容不能为空", nil, -2
@@ -375,7 +376,7 @@ func (s *momentService) AddComment(req request.CommentMomentRequest) (string, *r
 	if utf8.RuneCountInString(content) > maxMomentCommentRunes {
 		return "评论内容不能超过500字", nil, -2
 	}
-	moment, errMsg, code := loadAccessibleMoment(context.Background(), req.UserId, req.MomentUuid)
+	moment, errMsg, code := s.loadAccessibleMoment(ctx, req.UserId, req.MomentUuid)
 	if code != 0 {
 		return errMsg, nil, code
 	}
@@ -387,12 +388,12 @@ func (s *momentService) AddComment(req request.CommentMomentRequest) (string, *r
 		Content:    content,
 		CreatedAt:  time.Now(),
 	}
-	if err := dao.GormDB.Create(&comment).Error; err != nil {
+	if err := dao.GormDB.WithContext(ctx).Create(&comment).Error; err != nil {
 		zlog.Error(err.Error())
 		return constants.SYSTEM_ERROR, nil, -1
 	}
 
-	items, err := hydrateMoments([]model.Moment{moment}, req.UserId)
+	items, err := s.hydrateMoments(ctx, []model.Moment{moment}, req.UserId)
 	if err != nil || len(items) == 0 {
 		if err != nil {
 			zlog.Error(err.Error())
@@ -403,13 +404,13 @@ func (s *momentService) AddComment(req request.CommentMomentRequest) (string, *r
 }
 
 // DeleteMoment soft-deletes a moment owned by req.UserId.
-func (s *momentService) DeleteMoment(req request.DeleteMomentRequest) (string, int) {
+func (s *momentService) DeleteMoment(ctx context.Context, req request.DeleteMomentRequest) (string, int) {
 	momentUUID := strings.TrimSpace(req.MomentUuid)
 	if req.UserId == "" || momentUUID == "" {
 		return "动态ID不能为空", -2
 	}
 	var moment model.Moment
-	if err := dao.GormDB.Unscoped().Where("uuid = ?", momentUUID).First(&moment).Error; err != nil {
+	if err := dao.GormDB.WithContext(ctx).Unscoped().Where("uuid = ?", momentUUID).First(&moment).Error; err != nil {
 		if errors.Is(err, gorm.ErrRecordNotFound) {
 			return "动态不存在", -4
 		}
@@ -422,14 +423,14 @@ func (s *momentService) DeleteMoment(req request.DeleteMomentRequest) (string, i
 	if moment.DeletedAt.Valid {
 		return "删除动态成功", 0
 	}
-	if err := dao.GormDB.Delete(&moment).Error; err != nil {
+	if err := dao.GormDB.WithContext(ctx).Delete(&moment).Error; err != nil {
 		zlog.Error(err.Error())
 		return constants.SYSTEM_ERROR, -1
 	}
 	return "删除动态成功", 0
 }
 
-func loadAccessibleMoment(ctx context.Context, viewerID, momentUUID string) (model.Moment, string, int) {
+func (s *momentService) loadAccessibleMoment(ctx context.Context, viewerID, momentUUID string) (model.Moment, string, int) {
 	momentUUID = strings.TrimSpace(momentUUID)
 	if viewerID == "" || momentUUID == "" {
 		return model.Moment{}, "动态ID不能为空", -2
@@ -442,7 +443,7 @@ func loadAccessibleMoment(ctx context.Context, viewerID, momentUUID string) (mod
 		zlog.Error(err.Error())
 		return model.Moment{}, constants.SYSTEM_ERROR, -1
 	}
-	if err := access.CanViewMoment(ctx, viewerID, moment.UserId); err != nil {
+	if err := s.directory.CanView(ctx, viewerID, moment.UserId); err != nil {
 		if errors.Is(err, access.ErrForbidden) {
 			return model.Moment{}, "无权访问该动态", -3
 		}
@@ -452,7 +453,7 @@ func loadAccessibleMoment(ctx context.Context, viewerID, momentUUID string) (mod
 	return moment, "", 0
 }
 
-func hydrateMoments(moments []model.Moment, viewerID string) ([]respond.MomentItemRespond, error) {
+func (s *momentService) hydrateMoments(ctx context.Context, moments []model.Moment, viewerID string) ([]respond.MomentItemRespond, error) {
 	if len(moments) == 0 {
 		return []respond.MomentItemRespond{}, nil
 	}
@@ -465,7 +466,7 @@ func hydrateMoments(moments []model.Moment, viewerID string) ([]respond.MomentIt
 	}
 
 	var likes []model.MomentLike
-	if err := dao.GormDB.Where("moment_uuid IN ?", momentUUIDs).
+	if err := dao.GormDB.WithContext(ctx).Where("moment_uuid IN ?", momentUUIDs).
 		Order("id ASC").
 		Find(&likes).Error; err != nil {
 		return nil, err
@@ -475,7 +476,7 @@ func hydrateMoments(moments []model.Moment, viewerID string) ([]respond.MomentIt
 	}
 
 	var comments []model.MomentComment
-	if err := dao.GormDB.Where("moment_uuid IN ?", momentUUIDs).
+	if err := dao.GormDB.WithContext(ctx).Where("moment_uuid IN ?", momentUUIDs).
 		Order("id ASC").
 		Find(&comments).Error; err != nil {
 		return nil, err
@@ -488,17 +489,9 @@ func hydrateMoments(moments []model.Moment, viewerID string) ([]respond.MomentIt
 	for uid := range userIDSet {
 		userIDs = append(userIDs, uid)
 	}
-	var users []model.UserInfo
-	if len(userIDs) > 0 {
-		if err := dao.GormDB.Select("uuid", "nickname", "avatar").
-			Where("uuid IN ?", userIDs).
-			Find(&users).Error; err != nil {
-			return nil, err
-		}
-	}
-	userMap := make(map[string]model.UserInfo, len(users))
-	for _, u := range users {
-		userMap[u.Uuid] = u
+	userMap, err := s.directory.Profiles(ctx, userIDs)
+	if err != nil {
+		return nil, err
 	}
 
 	likesByMoment := make(map[string][]respond.MomentLikeUserRespond, len(moments))

@@ -36,9 +36,6 @@ staticAvatarPath = "./static/avatars"
 staticFilePath = "./static/files"
 
 [rpcConfig]
-enabled = true
 etcdEndpoints = ["127.0.0.1:2379"]
-listenAddr = "127.0.0.1:9100"
-advertiseAddr = "127.0.0.1:9100"
 registryTTL = 10
 clientTimeoutSeconds = 3

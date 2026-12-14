@@ -12,6 +12,7 @@ import (
 
 const (
 	CookieName = "__Host-xiaotao_session"
+	SessionTTL = 30 * time.Minute
 	issuer     = "xiaotao-talk"
 	audience   = "xiaotao-talk-web"
 )
@@ -89,6 +90,9 @@ func (m *Manager) Check(ctx context.Context, claims *Claims) error {
 }
 
 // Revoke removes only this login. A late logout must not cancel a newer login.
-func (m *Manager) Revoke(ctx context.Context, claims *Claims) error {
-	return m.store.Remove(ctx, claims.Subject, claims.ID)
+func (m *Manager) Revoke(ctx context.Context, userID, sessionID string) error {
+	if userID == "" || sessionID == "" {
+		return ErrUnauthorized
+	}
+	return m.store.Remove(ctx, userID, sessionID)
 }

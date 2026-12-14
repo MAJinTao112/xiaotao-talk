@@ -26,7 +26,20 @@ func init() {
 	}
 	GE.Use(v1.CheckRequestOrigin)
 	GE.Use(ssl.TlsHandler(config.GetConfig().MainConfig.Host, config.GetConfig().MainConfig.Port))
-	GE.Static("/static/avatars", config.GetConfig().StaticAvatarPath)
+	conf := config.GetConfig().RPCConfig
+	chat := proxyTo(conf.Endpoint("chat").HTTPURL)
+	moment := proxyTo(conf.Endpoint("moment").HTTPURL)
+	for _, method := range []string{"GET", "HEAD"} {
+		GE.Handle(method, "/static/avatars/*asset", chat)
+		GE.Handle(method, "/static/files/*asset", chat)
+	}
+	GE.GET("/wss", chat)
+	GE.POST("/message/uploadAvatar", chat)
+	GE.POST("/message/uploadFile", chat)
+	GE.POST("/message/uploadImage", chat)
+	GE.GET("/message/image/:imageKey", chat)
+	GE.POST("/moment/uploadImage", moment)
+	GE.GET("/moment/image/:mediaKey", moment)
 	GE.POST("/login", v1.Login)
 	GE.POST("/register", v1.Register)
 	GE.POST("/user/sendSmsCode", v1.SendSmsCode)
@@ -34,7 +47,6 @@ func init() {
 	GE.POST("/user/resetPassword", v1.ResetPassword)
 
 	protected := GE.Group("", v1.RequireAuth)
-	protected.Static("/static/files", config.GetConfig().StaticFilePath)
 	protected.POST("/user/updateUserInfo", v1.UpdateUserInfo)
 	protected.POST("/user/getUserInfoList", v1.GetUserInfoList)
 	protected.POST("/user/ableUsers", v1.AbleUsers)
@@ -77,12 +89,6 @@ func init() {
 	protected.POST("/message/getMessageList", v1.GetMessageList)
 	protected.POST("/message/getGroupMessageList", v1.GetGroupMessageList)
 	protected.POST("/message/recall", v1.RecallMessage)
-	protected.POST("/message/uploadAvatar", v1.UploadAvatar)
-	protected.POST("/message/uploadFile", v1.UploadFile)
-	protected.POST("/message/uploadImage", v1.UploadImage)
-	protected.GET("/message/image/:imageKey", v1.GetChatImage)
-	protected.POST("/moment/uploadImage", v1.UploadMomentImage)
-	protected.GET("/moment/image/:mediaKey", v1.GetMomentImage)
 	protected.POST("/moment/create", v1.CreateMoment)
 	protected.POST("/moment/list", v1.ListMoments)
 	protected.POST("/moment/detail", v1.GetMomentDetail)
@@ -90,6 +96,5 @@ func init() {
 	protected.POST("/moment/comment", v1.CommentMoment)
 	protected.POST("/moment/delete", v1.DeleteMoment)
 	protected.POST("/chatroom/getCurContactListInChatRoom", v1.GetCurContactListInChatRoom)
-	protected.GET("/wss", v1.WsLogin)
 
 }

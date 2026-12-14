@@ -9,22 +9,16 @@ import (
 	"strings"
 	"time"
 
-	trpc "github.com/MAJinTao112/T-RPC-Go"
 	"xiaotao-talk/internal/config"
+	"xiaotao-talk/internal/rpcauth"
+	"xiaotao-talk/internal/rpcclient"
 	"xiaotao-talk/pkg/rpcapi"
 	"xiaotao-talk/test/load/internal/loadtest"
 )
 
-type rpcHandle struct {
-	registry *trpc.Registry
-	client   *trpc.Client
-}
-
 type scenario struct {
-	name      string
-	service   string
-	operation string
-	payload   interface{}
+	name string
+	call func(context.Context, *rpcclient.Directory) (*rpcapi.Reply, error)
 }
 
 func main() {
@@ -33,7 +27,8 @@ func main() {
 	duration := flag.Duration("d", 60*time.Second, "measured duration")
 	warmup := flag.Duration("warmup", 5*time.Second, "warm-up duration")
 	timeout := flag.Duration("timeout", 3*time.Second, "RPC timeout")
-	clientCount := flag.Int("clients", 1, "independent T-RPC-Go clients; 1 matches the gateway's shared RPC client")
+	clientCount := flag.Int("clients", 1, "independent gRPC clients; 1 matches the gateway's shared RPC client")
+	namespace := flag.String("namespace", "", "etcd namespace (empty uses the application default)")
 	selected := flag.String("scenarios", "all", "comma-separated: user,contact,group,session,message or all")
 	userID := flag.String("user", "U_RPC_TEST_001", "existing test user ID")
 	peerID := flag.String("peer", "U_RPC_TEST_002", "existing peer user ID")
@@ -59,40 +54,31 @@ func main() {
 		cliLog.Fatal(err)
 	}
 
-	handles := make([]rpcHandle, 0, *clientCount)
+	handles := make([]*rpcclient.Directory, 0, *clientCount)
+	clientConf := config.RPCConfig{EtcdEndpoints: endpoints, Namespace: *namespace, ClientTimeoutSeconds: int((*timeout + time.Second - 1) / time.Second)}
 	for i := 0; i < *clientCount; i++ {
-		registry, err := trpc.NewRegistry(endpoints)
+		client, err := rpcclient.NewDirectory(clientConf, key)
 		if err != nil {
-			closeHandles(handles)
-			cliLog.Fatalf("create registry %d: %v", i, err)
-		}
-		client, err := trpc.NewClient(registry, trpc.WithClientTimeout(*timeout))
-		if err != nil {
-			_ = registry.Close()
 			closeHandles(handles)
 			cliLog.Fatalf("create client %d: %v", i, err)
 		}
-		handles = append(handles, rpcHandle{registry: registry, client: client})
+		handles = append(handles, client)
 	}
 	defer closeHandles(handles)
 
 	operation := func(ctx context.Context, workerID int, iteration uint64) (string, string) {
 		item := scenarios[(workerID+int(iteration))%len(scenarios)]
 		handle := handles[workerID%len(handles)]
-		request, err := rpcapi.NewRequest(item.operation, item.payload)
+		ctx, cancel := context.WithTimeout(rpcauth.AsActor(ctx, *userID), *timeout)
+		defer cancel()
+		res, err := item.call(ctx, handle)
 		if err != nil {
-			return item.name, "request_encode_error"
-		}
-		request.Sign(key, item.service)
-
-		var reply rpcapi.Reply
-		if err := handle.client.Invoke(ctx, item.service, rpcapi.DispatchMethod, request, &reply); err != nil {
 			if ctx.Err() != nil {
 				return item.name, "canceled"
 			}
 			return item.name, "rpc_error"
 		}
-		if reply.Code < 0 {
+		if res.Code < 0 {
 			return item.name, "business_error"
 		}
 		return item.name, ""
@@ -106,7 +92,7 @@ func main() {
 	fmt.Printf("RPC load test: concurrency=%d clients=%d duration=%s scenarios=%s\n", *concurrency, *clientCount, *duration, scenarioNames(scenarios))
 	suite, elapsed := loadtest.Run(*duration, *concurrency, *maxSamples, operation)
 	reports := suite.Reports(elapsed)
-	loadtest.Print("xiaotao talk direct T-RPC-Go", elapsed, reports)
+	loadtest.Print("xiaotao talk direct gRPC", elapsed, reports)
 
 	metadata := map[string]interface{}{
 		"etcd_endpoints": endpoints,
@@ -128,36 +114,21 @@ func main() {
 
 func selectScenarios(selected, userID, peerID string) ([]scenario, error) {
 	all := map[string]scenario{
-		"user": {
-			name:      "user",
-			service:   rpcapi.UserService,
-			operation: "GetUserInfo",
-			payload:   map[string]string{"uuid": userID},
-		},
-		"contact": {
-			name:      "contact",
-			service:   rpcapi.ContactService,
-			operation: "GetUserList",
-			payload:   map[string]string{"owner_id": userID},
-		},
-		"group": {
-			name:      "group",
-			service:   rpcapi.GroupService,
-			operation: "GetGroupInfoList",
-			payload:   struct{}{},
-		},
-		"session": {
-			name:      "session",
-			service:   rpcapi.SessionService,
-			operation: "GetUserSessionList",
-			payload:   map[string]string{"owner_id": userID},
-		},
-		"message": {
-			name:      "message",
-			service:   rpcapi.MessageService,
-			operation: "GetMessageList",
-			payload:   map[string]string{"user_one_id": userID, "user_two_id": peerID},
-		},
+		"user": {"user", func(ctx context.Context, c *rpcclient.Directory) (*rpcapi.Reply, error) {
+			return c.User().GetUserInfo(ctx, &rpcapi.GetUserInfoRequest{Uuid: userID})
+		}},
+		"contact": {"contact", func(ctx context.Context, c *rpcclient.Directory) (*rpcapi.Reply, error) {
+			return c.Contact().GetUserList(ctx, &rpcapi.OwnlistRequest{OwnerId: userID})
+		}},
+		"group": {"group", func(ctx context.Context, c *rpcclient.Directory) (*rpcapi.Reply, error) {
+			return c.Group().GetGroupInfoList(ctx, &rpcapi.Empty{})
+		}},
+		"session": {"session", func(ctx context.Context, c *rpcclient.Directory) (*rpcapi.Reply, error) {
+			return c.Session().GetUserSessionList(ctx, &rpcapi.OwnlistRequest{OwnerId: userID})
+		}},
+		"message": {"message", func(ctx context.Context, c *rpcclient.Directory) (*rpcapi.Reply, error) {
+			return c.Message().GetMessageList(ctx, &rpcapi.GetMessageListRequest{UserOneId: userID, UserTwoId: peerID})
+		}},
 	}
 	order := []string{"user", "contact", "group", "session", "message"}
 	if strings.TrimSpace(selected) == "all" {
@@ -205,9 +176,8 @@ func scenarioNames(items []scenario) string {
 	return strings.Join(names, ",")
 }
 
-func closeHandles(handles []rpcHandle) {
+func closeHandles(handles []*rpcclient.Directory) {
 	for _, handle := range handles {
-		handle.client.Close()
-		_ = handle.registry.Close()
+		handle.Close()
 	}
 }

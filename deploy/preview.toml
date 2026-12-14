@@ -29,9 +29,22 @@ staticAvatarPath = "/app/static/avatars"
 staticFilePath = "/app/static/files"
 
 [rpcConfig]
-enabled = true
 etcdEndpoints = ["etcd:2379"]
-listenAddr = ":9100"
-advertiseAddr = "rpc:9100"
 registryTTL = 10
 clientTimeoutSeconds = 3
+
+[rpcConfig.user]
+listenAddr = ":9101"
+advertiseAddr = "user:9101"
+
+[rpcConfig.chat]
+listenAddr = ":9102"
+advertiseAddr = "chat:9102"
+httpListen = ":8001"
+httpURL = "http://chat:8001"
+
+[rpcConfig.moment]
+listenAddr = ":9103"
+advertiseAddr = "moment:9103"
+httpListen = ":8002"
+httpURL = "http://moment:8002"

@@ -2,30 +2,29 @@ package v1
 
 import (
 	"github.com/gin-gonic/gin"
-	"xiaotao-talk/internal/dto/request"
 	"xiaotao-talk/pkg/rpcapi"
 )
 
 func OpenSession(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.SessionService, "OpenSession", &request.OpenSessionRequest{})
+	bindAndCallRPC(c, &rpcapi.OpenSessionRequest{}, businessRPC.Session().OpenSession)
 }
 
 func GetUserSessionList(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.SessionService, "GetUserSessionList", &request.OwnlistRequest{})
+	bindAndCallRPC(c, &rpcapi.OwnlistRequest{}, businessRPC.Session().GetUserSessionList)
 }
 
 func GetGroupSessionList(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.SessionService, "GetGroupSessionList", &request.OwnlistRequest{})
+	bindAndCallRPC(c, &rpcapi.OwnlistRequest{}, businessRPC.Session().GetGroupSessionList)
 }
 
 func DeleteSession(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.SessionService, "DeleteSession", &request.DeleteSessionRequest{})
+	bindAndCallRPC(c, &rpcapi.DeleteSessionRequest{}, businessRPC.Session().DeleteSession)
 }
 
 func CheckOpenSessionAllowed(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.SessionService, "CheckOpenSessionAllowed", &request.CreateSessionRequest{})
+	bindAndCallRPC(c, &rpcapi.CreateSessionRequest{}, businessRPC.Session().CheckOpenSessionAllowed)
 }
 
 func MarkSessionRead(c *gin.Context) {
-	bindAndCallRPC(c, rpcapi.SessionService, "MarkRead", &request.MarkReadRequest{})
+	bindAndCallRPC(c, &rpcapi.MarkReadRequest{}, businessRPC.Session().MarkRead)
 }

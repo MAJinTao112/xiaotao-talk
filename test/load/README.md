@@ -3,8 +3,8 @@
 本目录提供三套互相独立的压测入口，覆盖框架、业务接口和实时消息链路：
 
 ```text
-HTTP       压测 HTTPS -> Gin -> T-RPC-Go -> Redis/MySQL
-RPC        绕过 Gin，直接压测 T-RPC-Go 五个领域服务
+HTTP       压测 HTTPS -> Gin -> gRPC -> Redis/MySQL
+RPC        绕过 Gin，直接压测 User / Chat 对应的 gRPC 业务接口
 WebSocket  压测 WSS -> Kafka/Channel -> MySQL -> WebSocket 回显
 ```
 
@@ -80,11 +80,11 @@ go run ./test/load/http \
 -output        可选 JSON 报告路径
 ```
 
-## 2. T-RPC-Go 直连
+## 2. gRPC 直连
 
-该测试绕过 HTTPS 和 Gin，直接测 T-RPC-Go、etcd、RPC 服务端和存储层：
+该测试绕过 HTTPS 和 Gin，直接测 gRPC 服务端和存储层，地址由 etcd 发现。
 
-使用与本机测试 RPC 进程相同的签名密钥（见项目 README），不能直接调用生产 RPC 服务。
+使用与本机测试进程相同的签名密钥（见项目 README），不要对生产环境运行。默认场景含管理员接口，全部运行时需把 `-user` 指向隔离环境的管理员；或用 `-scenarios user,contact,session,message` 跳过群组管理列表。
 
 ```bash
 go run ./test/load/rpc \
@@ -96,7 +96,7 @@ go run ./test/load/rpc \
   -output test/load/results/rpc-shared-client.json
 ```
 
-`-clients=1` 模拟 xiaotao talk 当前共享一个全局 RPC Client 的真实拓扑。为了区分客户端单连接瓶颈和服务端能力，再运行一组多客户端对照：
+`-clients=1` 模拟网关每个业务目标使用一个共享 gRPC ClientConn。可以用多客户端做对照：
 
 ```bash
 go run ./test/load/rpc \
@@ -106,7 +106,7 @@ go run ./test/load/rpc \
   -output test/load/results/rpc-50-clients.json
 ```
 
-不要只报告多客户端结果。简历或报告中应同时给出共享客户端和多客户端数据，并说明当前连接池每个服务地址默认最多使用一个连接。
+报告需注明客户端数量、并发数、持续时间和实际执行的场景。
 
 ## 3. WebSocket/Kafka 消息链路
 

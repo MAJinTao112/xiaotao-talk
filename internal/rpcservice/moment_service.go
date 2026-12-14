@@ -1,58 +1,90 @@
 package rpcservice
 
 import (
+	"context"
+
 	"xiaotao-talk/internal/dto/request"
 	gormservice "xiaotao-talk/internal/service/gorm"
 	"xiaotao-talk/pkg/rpcapi"
 )
 
-type MomentService struct{}
+type MomentService struct {
+	rpcapi.UnimplementedMomentServiceServer
+	Directory MomentDirectory
+}
 
-func (s *MomentService) Call(req *rpcapi.Request, reply *rpcapi.Reply) error {
-	switch req.Operation {
-	case "CreateMoment":
-		input, err := decode[request.CreateMomentRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.MomentService.CreateMoment(input)
-		return set(reply, message, code, data)
-	case "ListMoments":
-		input, err := decode[request.ListMomentsRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.MomentService.ListMoments(input)
-		return set(reply, message, code, data)
-	case "GetMomentDetail":
-		input, err := decode[request.MomentDetailRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.MomentService.GetMomentDetail(input)
-		return set(reply, message, code, data)
-	case "ToggleLike":
-		input, err := decode[request.ToggleMomentLikeRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.MomentService.ToggleLike(input)
-		return set(reply, message, code, data)
-	case "AddComment":
-		input, err := decode[request.CommentMomentRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.MomentService.AddComment(input)
-		return set(reply, message, code, data)
-	case "DeleteMoment":
-		input, err := decode[request.DeleteMomentRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.MomentService.DeleteMoment(input)
-		return set(reply, message, code, nil)
-	default:
-		return unsupported(rpcapi.MomentService, req.Operation)
+func (s *MomentService) CreateMoment(ctx context.Context, req *rpcapi.CreateMomentRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req, s.Directory.ActiveUser); err != nil {
+		return nil, err
 	}
+	input := request.CreateMomentRequest{
+		UserId:    req.GetUserId(),
+		Content:   req.GetContent(),
+		MediaKeys: req.GetMediaKeys(),
+	}
+	message, data, code := gormservice.MomentService.CreateMoment(ctx, input)
+	return reply(message, code, data)
+}
+
+func (s *MomentService) ListMoments(ctx context.Context, req *rpcapi.ListMomentsRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req, s.Directory.ActiveUser); err != nil {
+		return nil, err
+	}
+	input := request.ListMomentsRequest{
+		UserId:   req.GetUserId(),
+		BeforeId: req.GetBeforeId(),
+		Limit:    int(req.GetLimit()),
+	}
+	message, data, code := gormservice.MomentService.ListMoments(ctx, input)
+	return reply(message, code, data)
+}
+
+func (s *MomentService) GetMomentDetail(ctx context.Context, req *rpcapi.MomentDetailRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req, s.Directory.ActiveUser); err != nil {
+		return nil, err
+	}
+	input := request.MomentDetailRequest{
+		UserId:     req.GetUserId(),
+		MomentUuid: req.GetMomentUuid(),
+	}
+	message, data, code := gormservice.MomentService.GetMomentDetail(ctx, input)
+	return reply(message, code, data)
+}
+
+func (s *MomentService) ToggleLike(ctx context.Context, req *rpcapi.ToggleMomentLikeRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req, s.Directory.ActiveUser); err != nil {
+		return nil, err
+	}
+	input := request.ToggleMomentLikeRequest{
+		UserId:     req.GetUserId(),
+		MomentUuid: req.GetMomentUuid(),
+		Action:     req.GetAction(),
+	}
+	message, data, code := gormservice.MomentService.ToggleLike(ctx, input)
+	return reply(message, code, data)
+}
+
+func (s *MomentService) AddComment(ctx context.Context, req *rpcapi.CommentMomentRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req, s.Directory.ActiveUser); err != nil {
+		return nil, err
+	}
+	input := request.CommentMomentRequest{
+		UserId:     req.GetUserId(),
+		MomentUuid: req.GetMomentUuid(),
+		Content:    req.GetContent(),
+	}
+	message, data, code := gormservice.MomentService.AddComment(ctx, input)
+	return reply(message, code, data)
+}
+
+func (s *MomentService) DeleteMoment(ctx context.Context, req *rpcapi.DeleteMomentRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req, s.Directory.ActiveUser); err != nil {
+		return nil, err
+	}
+	input := request.DeleteMomentRequest{
+		UserId:     req.GetUserId(),
+		MomentUuid: req.GetMomentUuid(),
+	}
+	message, code := gormservice.MomentService.DeleteMoment(ctx, input)
+	return reply(message, code, nil)
 }

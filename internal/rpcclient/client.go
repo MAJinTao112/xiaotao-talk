@@ -1,88 +1,112 @@
 package rpcclient
 
 import (
-	"context"
-	"encoding/json"
-	"errors"
 	"time"
 
-	trpc "github.com/MAJinTao112/T-RPC-Go"
+	clientv3 "go.etcd.io/etcd/client/v3"
+	"go.etcd.io/etcd/client/v3/naming/resolver"
+	"google.golang.org/grpc"
+	"google.golang.org/grpc/credentials/insecure"
 	"xiaotao-talk/internal/config"
+	"xiaotao-talk/internal/rpcauth"
 	"xiaotao-talk/pkg/rpcapi"
 )
 
-var (
-	rpcClient *trpc.Client
-	registry  *trpc.Registry
-	proofKey  []byte
-)
+// Directory is the shared pair of connections for User and Chat.
+type Directory struct {
+	registry   *clientv3.Client
+	user, chat *grpc.ClientConn
+}
 
-func Init(conf config.RPCConfig, key []byte) error {
-	if !conf.Enabled {
-		return errors.New("RPC is disabled; full RPC mode requires rpcConfig.enabled=true")
-	}
+type Client struct {
+	*Directory
+	moment *grpc.ClientConn
+}
 
-	endpoints := conf.EtcdEndpoints
-	if len(endpoints) == 0 {
-		endpoints = []string{"127.0.0.1:2379"}
+func New(conf config.RPCConfig, key []byte) (*Client, error) {
+	d, moment, err := dial(conf, key, true)
+	if err != nil {
+		return nil, err
 	}
+	return &Client{Directory: d, moment: moment}, nil
+}
+
+func NewDirectory(conf config.RPCConfig, key []byte) (*Directory, error) {
+	d, _, err := dial(conf, key, false)
+	return d, err
+}
+
+func dial(conf config.RPCConfig, key []byte, includeMoment bool) (*Directory, *grpc.ClientConn, error) {
 	timeout := time.Duration(conf.ClientTimeoutSeconds) * time.Second
 	if timeout <= 0 {
 		timeout = 3 * time.Second
 	}
-
-	reg, err := trpc.NewRegistry(endpoints)
+	registry, err := clientv3.New(clientv3.Config{
+		Endpoints: conf.RegistryEndpoints(), DialTimeout: timeout,
+		DialOptions: []grpc.DialOption{grpc.WithNoProxy()},
+	})
 	if err != nil {
-		return err
+		return nil, nil, err
 	}
-	createdClient, err := trpc.NewClient(reg, trpc.WithClientTimeout(timeout))
+	d := &Directory{registry: registry}
+	builder, err := resolver.NewBuilder(registry)
 	if err != nil {
-		_ = reg.Close()
-		return err
+		d.Close()
+		return nil, nil, err
 	}
-
-	registry = reg
-	rpcClient = createdClient
-	proofKey = key
-	return nil
+	open := func(role string) (*grpc.ClientConn, error) {
+		return grpc.NewClient("etcd:///"+conf.RegistryTarget(role),
+			grpc.WithResolvers(builder), grpc.WithTransportCredentials(insecure.NewCredentials()),
+			// The logical resolver target is not a hostname in NO_PROXY.
+			grpc.WithNoProxy(), grpc.WithUnaryInterceptor(rpcauth.Client(key, timeout)))
+	}
+	d.user, err = open("user")
+	if err != nil {
+		d.Close()
+		return nil, nil, err
+	}
+	d.chat, err = open("chat")
+	if err != nil {
+		d.Close()
+		return nil, nil, err
+	}
+	if !includeMoment {
+		return d, nil, nil
+	}
+	moment, err := open("moment")
+	if err != nil {
+		d.Close()
+		return nil, nil, err
+	}
+	return d, moment, nil
 }
 
-func Call(ctx context.Context, serviceName, operation string, payload interface{}) (string, int, interface{}, error) {
-	if rpcClient == nil {
-		return "", 0, nil, errors.New("RPC client is not initialized")
-	}
-	request, err := rpcapi.NewRequest(operation, payload)
-	if err != nil {
-		return "", 0, nil, err
-	}
-	request.Sign(proofKey, serviceName)
-
-	var reply rpcapi.Reply
-	err = rpcClient.Invoke(
-		ctx,
-		serviceName,
-		rpcapi.DispatchMethod,
-		request,
-		&reply,
-	)
-	if err != nil {
-		return "", 0, nil, err
-	}
-
-	var data interface{}
-	if len(reply.Data) > 0 && string(reply.Data) != "null" {
-		if err := json.Unmarshal(reply.Data, &data); err != nil {
-			return "", 0, nil, err
+func (d *Directory) Close() {
+	for _, conn := range []*grpc.ClientConn{d.user, d.chat} {
+		if conn != nil {
+			_ = conn.Close()
 		}
 	}
-	return reply.Message, reply.Code, data, nil
+	_ = d.registry.Close()
 }
 
-func Close() {
-	if rpcClient != nil {
-		rpcClient.Close()
-	}
-	if registry != nil {
-		_ = registry.Close()
-	}
+func (c *Client) Close() {
+	_ = c.moment.Close()
+	c.Directory.Close()
 }
+
+func (d *Directory) User() rpcapi.UserServiceClient { return rpcapi.NewUserServiceClient(d.user) }
+func (d *Directory) Contact() rpcapi.ContactServiceClient {
+	return rpcapi.NewContactServiceClient(d.chat)
+}
+func (d *Directory) Group() rpcapi.GroupServiceClient { return rpcapi.NewGroupServiceClient(d.chat) }
+func (d *Directory) Session() rpcapi.SessionServiceClient {
+	return rpcapi.NewSessionServiceClient(d.chat)
+}
+func (d *Directory) Message() rpcapi.MessageServiceClient {
+	return rpcapi.NewMessageServiceClient(d.chat)
+}
+func (d *Directory) ChatControl() rpcapi.ChatControlServiceClient {
+	return rpcapi.NewChatControlServiceClient(d.chat)
+}
+func (c *Client) Moment() rpcapi.MomentServiceClient { return rpcapi.NewMomentServiceClient(c.moment) }

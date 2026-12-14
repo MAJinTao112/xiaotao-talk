@@ -1,6 +1,8 @@
 package dao
 
 import (
+	"crypto/sha256"
+	"database/sql"
 	"fmt"
 	"log"
 	"os"
@@ -61,7 +63,42 @@ func init() {
 		}
 		zlog.Fatal(err.Error())
 	}
-	err = GormDB.AutoMigrate(
+	if err := migrate(GormDB, databaseName); err != nil {
+		if testing.Testing() {
+			zlog.Warn("MySQL migration failed during unit tests: " + err.Error())
+			return
+		}
+		zlog.Fatal("MySQL migration failed: " + err.Error())
+	}
+}
+
+func migrate(db *gorm.DB, databaseName string) error {
+	// User, Chat and Moment can start together. MySQL advisory locks are
+	// connection scoped: pin a connection so the lock covers DDL and backfill.
+	sum := sha256.Sum256([]byte(databaseName))
+	lockName := fmt.Sprintf("xiaotao-talk:migrate:%x", sum[:16])
+	return db.Connection(func(conn *gorm.DB) (err error) {
+		// Fresh statements retain the pinned SQL connection without reusing
+		// the raw lock query's model or table name in the migrations.
+		fresh := func() *gorm.DB { return conn.Session(&gorm.Session{NewDB: true}) }
+		var locked sql.NullInt64
+		if err := fresh().Raw("SELECT GET_LOCK(?, 30)", lockName).Scan(&locked).Error; err != nil {
+			return err
+		}
+		if !locked.Valid || locked.Int64 != 1 {
+			return fmt.Errorf("could not acquire schema migration lock")
+		}
+		defer func() {
+			if unlockErr := fresh().Exec("DO RELEASE_LOCK(?)", lockName).Error; err == nil {
+				err = unlockErr
+			}
+		}()
+		return migrateSchema(fresh())
+	})
+}
+
+func migrateSchema(db *gorm.DB) error {
+	err := db.AutoMigrate(
 		&model.UserInfo{},
 		&model.GroupInfo{},
 		&model.UserContact{},
@@ -76,21 +113,11 @@ func init() {
 		&model.MomentMedia{},
 		&model.MomentLike{},
 		&model.MomentComment{},
-	) // 自动迁移，如果没有建表，会自动创建对应的表
+	)
 	if err != nil {
-		if testing.Testing() {
-			zlog.Warn("MySQL auto-migrate failed during unit tests: " + err.Error())
-			return
-		}
-		zlog.Fatal(err.Error())
+		return err
 	}
-	if err := backfillMessageSequences(GormDB); err != nil {
-		if testing.Testing() {
-			zlog.Warn("backfill message sequences failed during unit tests: " + err.Error())
-			return
-		}
-		zlog.Fatal("backfill message sequences failed: " + err.Error())
-	}
+	return backfillMessageSequences(db)
 }
 
 // backfillMessageSequences assigns canonical conversation_key and monotonic seq

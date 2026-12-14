@@ -1,103 +1,137 @@
 package rpcservice
 
 import (
+	"context"
+
 	"xiaotao-talk/internal/dto/request"
 	gormservice "xiaotao-talk/internal/service/gorm"
 	"xiaotao-talk/pkg/rpcapi"
 )
 
-type GroupService struct{}
+type GroupService struct {
+	rpcapi.UnimplementedGroupServiceServer
+}
 
-func (s *GroupService) Call(req *rpcapi.Request, reply *rpcapi.Reply) error {
-	switch req.Operation {
-	case "CreateGroup":
-		input, err := decode[request.CreateGroupRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.GroupInfoService.CreateGroup(input)
-		return set(reply, message, code, nil)
-	case "LoadMyGroup":
-		input, err := decode[request.OwnlistRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.GroupInfoService.LoadMyGroup(input.OwnerId)
-		return set(reply, message, code, data)
-	case "CheckGroupAddMode":
-		input, err := decode[request.CheckGroupAddModeRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.GroupInfoService.CheckGroupAddMode(input.GroupId)
-		return set(reply, message, code, data)
-	case "EnterGroupDirectly":
-		input, err := decode[request.EnterGroupDirectlyRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.GroupInfoService.EnterGroupDirectly(input.OwnerId, input.ContactId)
-		return set(reply, message, code, nil)
-	case "LeaveGroup":
-		input, err := decode[request.LeaveGroupRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.GroupInfoService.LeaveGroup(input.UserId, input.GroupId)
-		return set(reply, message, code, nil)
-	case "DismissGroup":
-		input, err := decode[request.DismissGroupRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.GroupInfoService.DismissGroup(input.OwnerId, input.GroupId)
-		return set(reply, message, code, nil)
-	case "GetGroupInfo":
-		input, err := decode[request.GetGroupInfoRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.GroupInfoService.GetGroupInfo(input.GroupId)
-		return set(reply, message, code, data)
-	case "GetGroupInfoList":
-		message, data, code := gormservice.GroupInfoService.GetGroupInfoList()
-		return set(reply, message, code, data)
-	case "DeleteGroups":
-		input, err := decode[request.DeleteGroupsRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.GroupInfoService.DeleteGroups(input.UuidList)
-		return set(reply, message, code, nil)
-	case "SetGroupsStatus":
-		input, err := decode[request.SetGroupsStatusRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.GroupInfoService.SetGroupsStatus(input.UuidList, input.Status)
-		return set(reply, message, code, nil)
-	case "UpdateGroupInfo":
-		input, err := decode[request.UpdateGroupInfoRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.GroupInfoService.UpdateGroupInfo(input)
-		return set(reply, message, code, nil)
-	case "GetGroupMemberList":
-		input, err := decode[request.GetGroupMemberListRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.GroupInfoService.GetGroupMemberList(input.GroupId)
-		return set(reply, message, code, data)
-	case "RemoveGroupMembers":
-		input, err := decode[request.RemoveGroupMembersRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.GroupInfoService.RemoveGroupMembers(input)
-		return set(reply, message, code, nil)
-	default:
-		return unsupported(rpcapi.GroupService, req.Operation)
+func (s *GroupService) CreateGroup(ctx context.Context, req *rpcapi.CreateGroupRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
 	}
+	input := request.CreateGroupRequest{
+		OwnerId: req.GetOwnerId(),
+		Name:    req.GetName(),
+		Notice:  req.GetNotice(),
+		AddMode: int8(req.GetAddMode()),
+		Avatar:  req.GetAvatar(),
+	}
+	message, code := gormservice.GroupInfoService.CreateGroup(input)
+	return reply(message, code, nil)
+}
+
+func (s *GroupService) LoadMyGroup(ctx context.Context, req *rpcapi.OwnlistRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.GroupInfoService.LoadMyGroup(req.GetOwnerId())
+	return reply(message, code, data)
+}
+
+func (s *GroupService) CheckGroupAddMode(ctx context.Context, req *rpcapi.CheckGroupAddModeRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.GroupInfoService.CheckGroupAddMode(req.GetGroupId())
+	return reply(message, code, data)
+}
+
+func (s *GroupService) EnterGroupDirectly(ctx context.Context, req *rpcapi.EnterGroupDirectlyRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.GroupInfoService.EnterGroupDirectly(req.GetOwnerId(), req.GetContactId())
+	return reply(message, code, nil)
+}
+
+func (s *GroupService) LeaveGroup(ctx context.Context, req *rpcapi.LeaveGroupRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.GroupInfoService.LeaveGroup(req.GetUserId(), req.GetGroupId())
+	return reply(message, code, nil)
+}
+
+func (s *GroupService) DismissGroup(ctx context.Context, req *rpcapi.DismissGroupRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.GroupInfoService.DismissGroup(req.GetOwnerId(), req.GetGroupId())
+	return reply(message, code, nil)
+}
+
+func (s *GroupService) GetGroupInfo(ctx context.Context, req *rpcapi.GetGroupInfoRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.GroupInfoService.GetGroupInfo(req.GetGroupId())
+	return reply(message, code, data)
+}
+
+func (s *GroupService) GetGroupInfoList(ctx context.Context, req *rpcapi.Empty) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.GroupInfoService.GetGroupInfoList()
+	return reply(message, code, data)
+}
+
+func (s *GroupService) DeleteGroups(ctx context.Context, req *rpcapi.DeleteGroupsRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.GroupInfoService.DeleteGroups(req.GetUuidList())
+	return reply(message, code, nil)
+}
+
+func (s *GroupService) SetGroupsStatus(ctx context.Context, req *rpcapi.SetGroupsStatusRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.GroupInfoService.SetGroupsStatus(req.GetUuidList(), int8(req.GetStatus()))
+	return reply(message, code, nil)
+}
+
+func (s *GroupService) UpdateGroupInfo(ctx context.Context, req *rpcapi.UpdateGroupInfoRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	input := request.UpdateGroupInfoRequest{
+		OwnerId: req.GetOwnerId(),
+		Uuid:    req.GetUuid(),
+		Name:    req.GetName(),
+		Avatar:  req.GetAvatar(),
+		AddMode: int8(req.GetAddMode()),
+		Notice:  req.GetNotice(),
+	}
+	message, code := gormservice.GroupInfoService.UpdateGroupInfo(input)
+	return reply(message, code, nil)
+}
+
+func (s *GroupService) GetGroupMemberList(ctx context.Context, req *rpcapi.GetGroupMemberListRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.GroupInfoService.GetGroupMemberList(req.GetGroupId())
+	return reply(message, code, data)
+}
+
+func (s *GroupService) RemoveGroupMembers(ctx context.Context, req *rpcapi.RemoveGroupMembersRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	input := request.RemoveGroupMembersRequest{
+		GroupId:  req.GetGroupId(),
+		OwnerId:  req.GetOwnerId(),
+		UuidList: req.GetUuidList(),
+	}
+	message, code := gormservice.GroupInfoService.RemoveGroupMembers(input)
+	return reply(message, code, nil)
 }

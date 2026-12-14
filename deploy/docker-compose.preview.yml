@@ -1,7 +1,25 @@
 name: xiaotao-preview
 
 x-local-network: &local-network
-  NO_PROXY: localhost,127.0.0.1,0.0.0.0,etcd,kafka,mysql,redis,rpc,gateway,frontend
+  NO_PROXY: localhost,127.0.0.1,0.0.0.0,etcd,kafka,mysql,redis,user,chat,moment,gateway,frontend
+
+x-backend: &backend
+  image: xiaotao-preview/backend:local
+  pull_policy: never
+  environment:
+    <<: *local-network
+    XIAOTAO_TALK_CONFIG: /app/preview.toml
+    XIAOTAO_TALK_JWT_SECRET_FILE: /run/secrets/jwt_key
+    GIN_MODE: release
+    TZ: Asia/Shanghai
+  volumes:
+    - ./preview.toml:/app/preview.toml:ro
+  secrets: [jwt_key]
+
+x-backend-health: &backend-health
+  interval: 3s
+  timeout: 2s
+  retries: 25
 
 services:
   mysql:
@@ -64,49 +82,56 @@ services:
       timeout: 6s
       retries: 25
 
-  rpc:
-    image: xiaotao-preview/backend:local
+  user:
+    <<: *backend
     build:
       context: ..
       dockerfile: deploy/preview-backend.Dockerfile
-    command: ["/app/rpc"]
-    environment:
-      <<: *local-network
-      XIAOTAO_TALK_CONFIG: /app/preview.toml
-      XIAOTAO_TALK_JWT_SECRET_FILE: /run/secrets/jwt_key
-      TZ: Asia/Shanghai
-    volumes:
-      - ./preview.toml:/app/preview.toml:ro
-    secrets: [jwt_key]
+    command: ["/app/user"]
     depends_on:
       mysql: { condition: service_healthy }
       redis: { condition: service_healthy }
       etcd: { condition: service_healthy }
     healthcheck:
-      test: ["CMD", "nc", "-z", "127.0.0.1", "9100"]
-      interval: 3s
-      timeout: 2s
-      retries: 20
+      <<: *backend-health
+      test: ["CMD", "nc", "-z", "127.0.0.1", "9101"]
+
+  chat:
+    <<: *backend
+    command: ["/app/chat"]
+    volumes:
+      - ./preview.toml:/app/preview.toml:ro
+      - media:/app/static
+    depends_on:
+      user: { condition: service_healthy }
+      kafka: { condition: service_healthy }
+    healthcheck:
+      <<: *backend-health
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9102 && nc -z 127.0.0.1 8001"]
+
+  moment:
+    <<: *backend
+    command: ["/app/moment"]
+    volumes:
+      - ./preview.toml:/app/preview.toml:ro
+      - media:/app/static
+    depends_on:
+      chat: { condition: service_healthy }
+    healthcheck:
+      <<: *backend-health
+      test: ["CMD-SHELL", "nc -z 127.0.0.1 9103 && nc -z 127.0.0.1 8002"]
 
   gateway:
-    image: xiaotao-preview/backend:local
-    pull_policy: never
+    <<: *backend
     command: ["/app/gateway"]
-    environment:
-      <<: *local-network
-      XIAOTAO_TALK_CONFIG: /app/preview.toml
-      XIAOTAO_TALK_JWT_SECRET_FILE: /run/secrets/jwt_key
-      GIN_MODE: release
-      TZ: Asia/Shanghai
     volumes:
       - ./preview.toml:/app/preview.toml:ro
       - ../certs/server.crt:/app/certs/server.crt:ro
       - ../certs/server.key:/app/certs/server.key:ro
-      - media:/app/static
-    secrets: [jwt_key]
     depends_on:
-      rpc: { condition: service_healthy }
-      kafka: { condition: service_healthy }
+      user: { condition: service_healthy }
+      chat: { condition: service_healthy }
+      moment: { condition: service_healthy }
     healthcheck:
       test: ["CMD", "curl", "-ksS", "--max-time", "2", "-o", "/dev/null", "https://127.0.0.1:8000"]
       interval: 3s

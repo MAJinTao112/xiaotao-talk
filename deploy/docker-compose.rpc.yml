@@ -8,5 +8,5 @@ services:
       - --listen-client-urls=http://0.0.0.0:2379
       - --advertise-client-urls=http://127.0.0.1:2379
     ports:
-      - "2379:2379"
+      - "127.0.0.1:2379:2379"
     restart: unless-stopped

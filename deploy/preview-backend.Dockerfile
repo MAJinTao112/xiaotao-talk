@@ -7,8 +7,8 @@ COPY cmd ./cmd
 COPY internal ./internal
 COPY pkg ./pkg
 RUN --mount=type=cache,target=/go/pkg/mod --mount=type=cache,target=/root/.cache/go-build \
-    CGO_ENABLED=0 go build -trimpath -o /out/gateway ./cmd/gateway && \
-    CGO_ENABLED=0 go build -trimpath -o /out/rpc ./cmd/rpc_service
+    mkdir -p /out && \
+    CGO_ENABLED=0 go build -trimpath -o /out/ ./cmd/gateway ./cmd/user ./cmd/chat ./cmd/moment
 
 FROM alpine:3.22
 WORKDIR /app

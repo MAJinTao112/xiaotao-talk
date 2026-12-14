@@ -1,100 +1,123 @@
 package rpcservice
 
 import (
+	"context"
+
+	"xiaotao-talk/internal/auth"
 	"xiaotao-talk/internal/dto/request"
 	gormservice "xiaotao-talk/internal/service/gorm"
 	"xiaotao-talk/pkg/rpcapi"
 )
 
-type UserService struct{}
+type UserService struct {
+	rpcapi.UnimplementedUserServiceServer
+	Sessions *auth.Manager
+}
 
-func (s *UserService) Call(req *rpcapi.Request, reply *rpcapi.Reply) error {
-	switch req.Operation {
-	case "Register":
-		input, err := decode[request.RegisterRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.UserInfoService.Register(input)
-		return set(reply, message, code, data)
-	case "Login":
-		input, err := decode[request.LoginRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.UserInfoService.Login(input)
-		return set(reply, message, code, data)
-	case "SmsLogin":
-		input, err := decode[request.SmsLoginRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.UserInfoService.SmsLogin(input)
-		return set(reply, message, code, data)
-	case "ResetPassword":
-		input, err := decode[request.ResetPasswordRequest](req)
-		if err != nil {
-			return err
-		}
-		message, userID, code := gormservice.UserInfoService.ResetPassword(input)
-		return set(reply, message, code, userID)
-	case "UpdateUserInfo":
-		input, err := decode[request.UpdateUserInfoRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.UserInfoService.UpdateUserInfo(input)
-		return set(reply, message, code, nil)
-	case "GetUserInfoList":
-		input, err := decode[request.GetUserInfoListRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.UserInfoService.GetUserInfoList(input.OwnerId)
-		return set(reply, message, code, data)
-	case "AbleUsers":
-		input, err := decode[request.AbleUsersRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.UserInfoService.AbleUsers(input.UuidList)
-		return set(reply, message, code, nil)
-	case "DisableUsers":
-		input, err := decode[request.AbleUsersRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.UserInfoService.DisableUsers(input.UuidList)
-		return set(reply, message, code, nil)
-	case "GetUserInfo":
-		input, err := decode[request.GetUserInfoRequest](req)
-		if err != nil {
-			return err
-		}
-		message, data, code := gormservice.UserInfoService.GetUserInfo(input.Uuid)
-		return set(reply, message, code, data)
-	case "DeleteUsers":
-		input, err := decode[request.AbleUsersRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.UserInfoService.DeleteUsers(input.UuidList)
-		return set(reply, message, code, nil)
-	case "SetAdmin":
-		input, err := decode[request.AbleUsersRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.UserInfoService.SetAdmin(input.UuidList, input.IsAdmin)
-		return set(reply, message, code, nil)
-	case "SendSmsCode":
-		input, err := decode[request.SendSmsCodeRequest](req)
-		if err != nil {
-			return err
-		}
-		message, code := gormservice.UserInfoService.SendSmsCode(input.Telephone)
-		return set(reply, message, code, nil)
-	default:
-		return unsupported(rpcapi.UserService, req.Operation)
+func (s *UserService) Register(ctx context.Context, req *rpcapi.RegisterRequest) (*rpcapi.Reply, error) {
+	input := request.RegisterRequest{
+		Telephone: req.GetTelephone(),
+		Password:  req.GetPassword(),
+		Nickname:  req.GetNickname(),
+		SmsCode:   req.GetSmsCode(),
 	}
+	message, data, code := gormservice.UserInfoService.Register(input)
+	return reply(message, code, data)
+}
+
+func (s *UserService) Login(ctx context.Context, req *rpcapi.LoginRequest) (*rpcapi.Reply, error) {
+	input := request.LoginRequest{
+		Telephone: req.GetTelephone(),
+		Password:  req.GetPassword(),
+	}
+	message, data, code := gormservice.UserInfoService.Login(input)
+	return reply(message, code, data)
+}
+
+func (s *UserService) SmsLogin(ctx context.Context, req *rpcapi.SmsLoginRequest) (*rpcapi.Reply, error) {
+	input := request.SmsLoginRequest{
+		Telephone: req.GetTelephone(),
+		SmsCode:   req.GetSmsCode(),
+	}
+	message, data, code := gormservice.UserInfoService.SmsLogin(input)
+	return reply(message, code, data)
+}
+
+func (s *UserService) ResetPassword(ctx context.Context, req *rpcapi.ResetPasswordRequest) (*rpcapi.Reply, error) {
+	input := request.ResetPasswordRequest{
+		Telephone: req.GetTelephone(),
+		SmsCode:   req.GetSmsCode(),
+		Password:  req.GetPassword(),
+	}
+	message, userID, code := gormservice.UserInfoService.ResetPassword(input)
+	return reply(message, code, userID)
+}
+
+func (s *UserService) UpdateUserInfo(ctx context.Context, req *rpcapi.UpdateUserInfoRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	input := request.UpdateUserInfoRequest{
+		Uuid:      req.GetUuid(),
+		Email:     req.GetEmail(),
+		Nickname:  req.GetNickname(),
+		Birthday:  req.GetBirthday(),
+		Signature: req.GetSignature(),
+		Avatar:    req.GetAvatar(),
+	}
+	message, code := gormservice.UserInfoService.UpdateUserInfo(input)
+	return reply(message, code, nil)
+}
+
+func (s *UserService) GetUserInfoList(ctx context.Context, req *rpcapi.GetUserInfoListRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.UserInfoService.GetUserInfoList(req.GetOwnerId())
+	return reply(message, code, data)
+}
+
+func (s *UserService) AbleUsers(ctx context.Context, req *rpcapi.AbleUsersRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.UserInfoService.AbleUsers(req.GetUuidList())
+	return reply(message, code, nil)
+}
+
+func (s *UserService) DisableUsers(ctx context.Context, req *rpcapi.AbleUsersRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.UserInfoService.DisableUsers(req.GetUuidList())
+	return reply(message, code, nil)
+}
+
+func (s *UserService) GetUserInfo(ctx context.Context, req *rpcapi.GetUserInfoRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.UserInfoService.GetUserInfo(req.GetUuid())
+	return reply(message, code, data)
+}
+
+func (s *UserService) DeleteUsers(ctx context.Context, req *rpcapi.AbleUsersRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.UserInfoService.DeleteUsers(req.GetUuidList())
+	return reply(message, code, nil)
+}
+
+func (s *UserService) SetAdmin(ctx context.Context, req *rpcapi.AbleUsersRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.UserInfoService.SetAdmin(req.GetUuidList(), int8(req.GetIsAdmin()))
+	return reply(message, code, nil)
+}
+
+func (s *UserService) SendSmsCode(ctx context.Context, req *rpcapi.SendSmsCodeRequest) (*rpcapi.Reply, error) {
+	message, code := gormservice.UserInfoService.SendSmsCode(req.GetTelephone())
+	return reply(message, code, nil)
 }
