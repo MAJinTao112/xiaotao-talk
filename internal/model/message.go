@@ -16,6 +16,7 @@ type Message struct {
 	ClientMsgId     *string      `gorm:"column:client_msg_id;uniqueIndex:idx_sender_client_msg,priority:2;type:varchar(64);comment:客户端幂等消息ID"`
 	Type            int8         `gorm:"column:type;not null;comment:消息类型，0.文本，1.语音，2.文件，3.通话，4.图片"` // 通话不用存消息内容或者url
 	Content         string       `gorm:"column:content;type:TEXT;comment:消息内容"`
+	MentionIDs      []string     `gorm:"column:mention_ids;serializer:json;type:json"`
 	Url             string       `gorm:"column:url;type:char(255);comment:消息url"`
 	SendId          string       `gorm:"column:send_id;index;uniqueIndex:idx_sender_client_msg,priority:1;type:char(20);not null;comment:发送者uuid"`
 	SendName        string       `gorm:"column:send_name;type:varchar(20);not null;comment:发送者昵称"`

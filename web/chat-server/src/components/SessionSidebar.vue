@@ -43,7 +43,8 @@
           <el-avatar :size="42" :src="item.avatar">{{ item.name.slice(0, 1) }}</el-avatar>
           <span class="session-row-copy">
             <strong>{{ item.name }}</strong>
-            <small>{{ item.subtitle }}</small>
+            <small v-if="item.hasMention && hasUnread(item.id)" class="session-mention">有人 @ 我</small>
+            <small v-else>{{ item.subtitle }}</small>
           </span>
           <span class="session-row-end">
             <span
@@ -130,6 +131,7 @@ async function loadSessions(silent = false) {
         name: item[kind.key + "_name"] || "未命名会话",
         avatar: item.avatar?.startsWith("/") ? baseUrl + item.avatar : item.avatar,
         subtitle: kind.subtitle,
+        hasMention: item.has_mention === true,
         kind: kind.key,
       };
     });
@@ -195,6 +197,7 @@ const visibleItems = computed(() => {
 .session-row .el-avatar { border-radius: 13px; }
 .session-row-copy { gap: 4px; }
 .session-row-copy small { font-size: 12px; }
+.session-row-copy .session-mention { color: var(--talk-accent-ink); font-weight: 700; }
 .session-row-end {
   min-width: 17px;
   display: grid;

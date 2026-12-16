@@ -49,6 +49,7 @@ service GroupService {
 service MessageService {
   rpc GetMessageList(GetMessageListRequest) returns (Reply);
   rpc GetGroupMessageList(GetGroupMessageListRequest) returns (Reply);
+  rpc BrowseMessages(BrowseMessagesRequest) returns (Reply);
   rpc RecallMessage(RecallMessageRequest) returns (Reply);
 }
 
@@ -253,6 +254,13 @@ message GetMessageListRequest {
   string user_two_id = 2;
   int64 after_seq = 3;
   int64 limit = 4;
+}
+
+message BrowseMessagesRequest {
+  string contact_id = 1;
+  string keyword = 2;
+  int64 before_seq = 3;
+  int64 anchor_seq = 4;
 }
 
 message GetUserInfoListRequest {

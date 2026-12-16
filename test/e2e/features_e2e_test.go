@@ -116,16 +116,17 @@ func getBinary(t *testing.T, client *http.Client, base, path string, wantStatus 
 }
 
 type wsChatMsg struct {
-	Uuid        string `json:"uuid"`
-	ClientMsgId string `json:"client_msg_id"`
-	Seq         int64  `json:"seq"`
-	UpdatedSeq  int64  `json:"updated_seq"`
-	Status      int8   `json:"status"`
-	Type        int8   `json:"type"`
-	SendId      string `json:"send_id"`
-	ReceiveId   string `json:"receive_id"`
-	Content     string `json:"content"`
-	Url         string `json:"url"`
+	Uuid        string   `json:"uuid"`
+	ClientMsgId string   `json:"client_msg_id"`
+	Seq         int64    `json:"seq"`
+	UpdatedSeq  int64    `json:"updated_seq"`
+	Status      int8     `json:"status"`
+	Type        int8     `json:"type"`
+	SendId      string   `json:"send_id"`
+	ReceiveId   string   `json:"receive_id"`
+	Content     string   `json:"content"`
+	MentionIDs  []string `json:"mention_ids"`
+	Url         string   `json:"url"`
 }
 
 func readWSUntil(t *testing.T, ws *websocket.Conn, match func(wsChatMsg) bool) wsChatMsg {

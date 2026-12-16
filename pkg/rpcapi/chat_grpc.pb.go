@@ -1137,6 +1137,7 @@ var GroupService_ServiceDesc = grpc.ServiceDesc{
 const (
 	MessageService_GetMessageList_FullMethodName      = "/xiaotao.v1.MessageService/GetMessageList"
 	MessageService_GetGroupMessageList_FullMethodName = "/xiaotao.v1.MessageService/GetGroupMessageList"
+	MessageService_BrowseMessages_FullMethodName      = "/xiaotao.v1.MessageService/BrowseMessages"
 	MessageService_RecallMessage_FullMethodName       = "/xiaotao.v1.MessageService/RecallMessage"
 )
 
@@ -1146,6 +1147,7 @@ const (
 type MessageServiceClient interface {
 	GetMessageList(ctx context.Context, in *GetMessageListRequest, opts ...grpc.CallOption) (*Reply, error)
 	GetGroupMessageList(ctx context.Context, in *GetGroupMessageListRequest, opts ...grpc.CallOption) (*Reply, error)
+	BrowseMessages(ctx context.Context, in *BrowseMessagesRequest, opts ...grpc.CallOption) (*Reply, error)
 	RecallMessage(ctx context.Context, in *RecallMessageRequest, opts ...grpc.CallOption) (*Reply, error)
 }
 
@@ -1177,6 +1179,16 @@ func (c *messageServiceClient) GetGroupMessageList(ctx context.Context, in *GetG
 	return out, nil
 }
 
+func (c *messageServiceClient) BrowseMessages(ctx context.Context, in *BrowseMessagesRequest, opts ...grpc.CallOption) (*Reply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Reply)
+	err := c.cc.Invoke(ctx, MessageService_BrowseMessages_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 func (c *messageServiceClient) RecallMessage(ctx context.Context, in *RecallMessageRequest, opts ...grpc.CallOption) (*Reply, error) {
 	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
 	out := new(Reply)
@@ -1193,6 +1205,7 @@ func (c *messageServiceClient) RecallMessage(ctx context.Context, in *RecallMess
 type MessageServiceServer interface {
 	GetMessageList(context.Context, *GetMessageListRequest) (*Reply, error)
 	GetGroupMessageList(context.Context, *GetGroupMessageListRequest) (*Reply, error)
+	BrowseMessages(context.Context, *BrowseMessagesRequest) (*Reply, error)
 	RecallMessage(context.Context, *RecallMessageRequest) (*Reply, error)
 	mustEmbedUnimplementedMessageServiceServer()
 }
@@ -1209,6 +1222,9 @@ func (UnimplementedMessageServiceServer) GetMessageList(context.Context, *GetMes
 }
 func (UnimplementedMessageServiceServer) GetGroupMessageList(context.Context, *GetGroupMessageListRequest) (*Reply, error) {
 	return nil, status.Error(codes.Unimplemented, "method GetGroupMessageList not implemented")
+}
+func (UnimplementedMessageServiceServer) BrowseMessages(context.Context, *BrowseMessagesRequest) (*Reply, error) {
+	return nil, status.Error(codes.Unimplemented, "method BrowseMessages not implemented")
 }
 func (UnimplementedMessageServiceServer) RecallMessage(context.Context, *RecallMessageRequest) (*Reply, error) {
 	return nil, status.Error(codes.Unimplemented, "method RecallMessage not implemented")
@@ -1270,6 +1286,24 @@ func _MessageService_GetGroupMessageList_Handler(srv interface{}, ctx context.Co
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MessageService_BrowseMessages_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(BrowseMessagesRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MessageServiceServer).BrowseMessages(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MessageService_BrowseMessages_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MessageServiceServer).BrowseMessages(ctx, req.(*BrowseMessagesRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 func _MessageService_RecallMessage_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
 	in := new(RecallMessageRequest)
 	if err := dec(in); err != nil {
@@ -1302,6 +1336,10 @@ var MessageService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "GetGroupMessageList",
 			Handler:    _MessageService_GetGroupMessageList_Handler,
+		},
+		{
+			MethodName: "BrowseMessages",
+			Handler:    _MessageService_BrowseMessages_Handler,
 		},
 		{
 			MethodName: "RecallMessage",

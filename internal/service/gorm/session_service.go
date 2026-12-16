@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"github.com/go-redis/redis/v8"
 	"gorm.io/gorm"
+	"time"
 	"xiaotao-talk/internal/dao"
 	"xiaotao-talk/internal/dto/request"
 	"xiaotao-talk/internal/dto/respond"
@@ -14,10 +15,10 @@ import (
 	"xiaotao-talk/pkg/constants"
 	"xiaotao-talk/pkg/enum/contact/contact_status_enum"
 	"xiaotao-talk/pkg/enum/group_info/group_status_enum"
+	"xiaotao-talk/pkg/enum/message/message_status_enum"
 	"xiaotao-talk/pkg/enum/user_info/user_status_enum"
 	"xiaotao-talk/pkg/util/random"
 	"xiaotao-talk/pkg/zlog"
-	"time"
 )
 
 type sessionService struct {
@@ -332,12 +333,35 @@ func populateGroupSessionUnread(ownerId string, list []respond.GroupSessionListR
 		}
 	}
 	unreadMap := computeConversationUnreadMap(ownerId, keys)
+	mentioned := unreadGroupMentions(ownerId, keys)
 	out := make([]respond.GroupSessionListRespond, len(list))
 	copy(out, list)
 	for i := range out {
-		out[i].HasUnread = unreadMap[model.ConversationKey(ownerId, out[i].GroupId)]
+		key := model.ConversationKey(ownerId, out[i].GroupId)
+		out[i].HasUnread = unreadMap[key] || mentioned[key]
+		out[i].HasMention = mentioned[key]
 	}
 	return out
+}
+
+func unreadGroupMentions(ownerID string, keys []string) map[string]bool {
+	result := make(map[string]bool)
+	if len(keys) == 0 {
+		return result
+	}
+	var matched []string
+	if err := dao.GormDB.Table("message AS m").
+		Joins("LEFT JOIN conversation_read_state AS r ON r.conversation_key = m.conversation_key AND r.user_id = ?", ownerID).
+		Where("m.conversation_key IN ? AND m.seq > COALESCE(r.last_read_seq, 0)", keys).
+		Where("m.status = ? AND JSON_CONTAINS(m.mention_ids, JSON_QUOTE(?)) = 1", message_status_enum.Saved, ownerID).
+		Distinct("m.conversation_key").Pluck("m.conversation_key", &matched).Error; err != nil {
+		zlog.Error("query unread mentions: " + err.Error())
+		return result
+	}
+	for _, key := range matched {
+		result[key] = true
+	}
+	return result
 }
 
 func computeConversationUnreadMap(ownerId string, convKeys []string) map[string]bool {

@@ -2,6 +2,7 @@ import axios from 'axios'
 import { markRaw } from 'vue'
 import { createStore } from 'vuex'
 import {
+  MESSAGE_STATUS_RECALLED,
   acknowledgeOutboxEntries,
   advanceConversationReadSeq,
   advanceSyncCursorFromHistory,
@@ -242,6 +243,7 @@ export default createStore({
             latestPeerSeq,
             serverHasUnread: data.data.has_unread,
           })
+          if (contactId.startsWith('G') && data.data.has_unread) commit('bumpSessionListVersion')
           return confirmedSeq >= safeSeq
         }
       } catch (err) {
@@ -315,6 +317,9 @@ export default createStore({
             contactId,
             hasUnread: true,
           })
+          commit('bumpSessionListVersion')
+        } else if (contactId?.startsWith('G') && Number(message.status) === MESSAGE_STATUS_RECALLED) {
+          // A recalled mention no longer warrants an @ badge, even if other messages stay unread.
           commit('bumpSessionListVersion')
         }
       })

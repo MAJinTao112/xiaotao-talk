@@ -88,6 +88,7 @@ func init() {
 	protected.POST("/contact/blackApply", v1.BlackApply)
 	protected.POST("/message/getMessageList", v1.GetMessageList)
 	protected.POST("/message/getGroupMessageList", v1.GetGroupMessageList)
+	protected.POST("/message/browse", v1.BrowseMessages)
 	protected.POST("/message/recall", v1.RecallMessage)
 	protected.POST("/moment/create", v1.CreateMoment)
 	protected.POST("/moment/list", v1.ListMoments)

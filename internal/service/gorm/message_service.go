@@ -64,6 +64,7 @@ func toPrivateMessageRespond(message model.Message) respond.GetMessageListRespon
 		SendAvatar:  message.SendAvatar,
 		ReceiveId:   message.ReceiveId,
 		Content:     message.Content,
+		MentionIDs:  message.MentionIDs,
 		Url:         message.Url,
 		Type:        message.Type,
 		FileType:    message.FileType,
@@ -73,35 +74,7 @@ func toPrivateMessageRespond(message model.Message) respond.GetMessageListRespon
 	}
 	if message.Status == message_status_enum.Recalled {
 		rsp.Content = ""
-		rsp.Url = ""
-		rsp.FileType = ""
-		rsp.FileName = ""
-		rsp.FileSize = ""
-	}
-	return rsp
-}
-
-func toGroupMessageRespond(message model.Message) respond.GetGroupMessageListRespond {
-	rsp := respond.GetGroupMessageListRespond{
-		Uuid:        message.Uuid,
-		ClientMsgId: message.ClientMsgIDValue(),
-		Seq:         message.Seq,
-		UpdatedSeq:  message.UpdatedSeq,
-		Status:      message.Status,
-		SendId:      message.SendId,
-		SendName:    message.SendName,
-		SendAvatar:  message.SendAvatar,
-		ReceiveId:   message.ReceiveId,
-		Content:     message.Content,
-		Url:         message.Url,
-		Type:        message.Type,
-		FileType:    message.FileType,
-		FileName:    message.FileName,
-		FileSize:    message.FileSize,
-		CreatedAt:   message.CreatedAt.Format("2006-01-02 15:04:05"),
-	}
-	if message.Status == message_status_enum.Recalled {
-		rsp.Content = ""
+		rsp.MentionIDs = nil
 		rsp.Url = ""
 		rsp.FileType = ""
 		rsp.FileName = ""
@@ -191,7 +164,7 @@ func (m *messageService) GetGroupMessageList(groupId string, afterSeq int64, lim
 
 	rspList := make([]respond.GetGroupMessageListRespond, 0, len(messageList))
 	for _, message := range messageList {
-		rspList = append(rspList, toGroupMessageRespond(message))
+		rspList = append(rspList, toPrivateMessageRespond(message))
 	}
 	return "获取聊天记录成功", rspList, 0
 }
@@ -200,6 +173,7 @@ func sanitizeCachedPrivateList(items []respond.GetMessageListRespond) []respond.
 	for i := range items {
 		if items[i].Status == message_status_enum.Recalled {
 			items[i].Content = ""
+			items[i].MentionIDs = nil
 			items[i].Url = ""
 			items[i].FileType = ""
 			items[i].FileName = ""
@@ -210,16 +184,7 @@ func sanitizeCachedPrivateList(items []respond.GetMessageListRespond) []respond.
 }
 
 func sanitizeCachedGroupList(items []respond.GetGroupMessageListRespond) []respond.GetGroupMessageListRespond {
-	for i := range items {
-		if items[i].Status == message_status_enum.Recalled {
-			items[i].Content = ""
-			items[i].Url = ""
-			items[i].FileType = ""
-			items[i].FileName = ""
-			items[i].FileSize = ""
-		}
-	}
-	return items
+	return sanitizeCachedPrivateList(items)
 }
 
 func privateCacheHasMetadata(items []respond.GetMessageListRespond) bool {
@@ -334,6 +299,7 @@ func (m *messageService) RecallMessage(actorId, messageUuid string) (string, *re
 				"updated_seq":      nextUpdatedSeq,
 				"recalled_at":      recalledAt,
 				"content":          "",
+				"mention_ids":      nil,
 				"url":              "",
 				"file_name":        "",
 				"file_type":        "",
@@ -353,6 +319,7 @@ func (m *messageService) RecallMessage(actorId, messageUuid string) (string, *re
 		msg.UpdatedSeq = nextUpdatedSeq
 		msg.RecalledAt = recalledAt
 		msg.Content = ""
+		msg.MentionIDs = nil
 		msg.Url = ""
 		msg.FileName = ""
 		msg.FileType = ""

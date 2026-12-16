@@ -1,17 +1,37 @@
 <script setup>
-import { computed, ref } from "vue";
+import { computed, nextTick, ref, shallowRef, useTemplateRef, watch } from "vue";
 import { Document, Paperclip, Picture, Promotion } from "@element-plus/icons-vue";
+import { maxGroupMentions, mentionAtCursor, mentionLabel, selectedMentionsIn } from "@/utils/groupMentions";
 
 const draft = defineModel({ type: String, required: true });
-defineProps({
+const { group, members, memberState } = defineProps({
   attachmentBusy: { type: Boolean, default: false },
+  group: { type: Boolean, default: false },
+  members: { type: Array, default: () => [] },
+  memberState: { type: String, default: "idle" },
 });
-const emit = defineEmits(["send", "attach"]);
+const emit = defineEmits(["send", "attach", "load-members"]);
 const attachmentsOpen = ref(false);
 const attachButton = ref(null);
 const firstAttachmentOption = ref(null);
 const maxLength = 500;
 const canSend = computed(() => draft.value.trim().length > 0);
+const editor = useTemplateRef("editor");
+const mention = shallowRef(null);
+const selected = shallowRef([]);
+const activeIndex = shallowRef(0);
+const memberOptions = computed(() => {
+  if (!mention.value) return [];
+  const term = mention.value.query.toLowerCase();
+  return members.filter((item) => item.nickname.toLowerCase().includes(term)).slice(0, 8);
+});
+const mentionLimit = computed(() => selected.value.length >= maxGroupMentions);
+watch(draft, (value) => {
+  if (!value) {
+    selected.value = [];
+    mention.value = null;
+  }
+});
 
 function closeAttachments() {
   attachmentsOpen.value = false;
@@ -24,24 +44,103 @@ function chooseAttachment(kind) {
 }
 
 function submit() {
-  if (canSend.value) emit("send");
+  if (!canSend.value) return;
+  emit("send", selectedMentionsIn(draft.value, selected.value).map(({ id }) => id));
+}
+
+function refreshMention() {
+  if (!group) return;
+  const input = editor.value?.textarea;
+  if (!input) return;
+  selected.value = selectedMentionsIn(input.value, selected.value);
+  const current = input.selectionStart === input.selectionEnd
+    ? mentionAtCursor(input.value, input.selectionStart)
+    : null;
+  if (mention.value?.start !== current?.start || mention.value?.query !== current?.query) activeIndex.value = 0;
+  mention.value = current;
+  if (current && memberState === "idle") emit("load-members");
+}
+
+function writeDraft(value, caret, openPicker = false) {
+  draft.value = value;
+  void nextTick(() => {
+    const input = editor.value?.textarea;
+    input?.focus();
+    input?.setSelectionRange(caret, caret);
+    if (openPicker) refreshMention();
+  });
+}
+
+function startMention() {
+  const input = editor.value?.textarea;
+  const start = input?.selectionStart ?? draft.value.length;
+  const end = input?.selectionEnd ?? start;
+  const prefix = draft.value.slice(0, start);
+  const tag = start > 0 && !/\s$/.test(prefix) ? " @" : "@";
+  const text = prefix + tag + draft.value.slice(end);
+  if (text.length <= maxLength) writeDraft(text, start + tag.length, true);
+}
+
+function chooseMember(member) {
+  const current = mention.value;
+  if (!current || !member) return;
+  const existing = selected.value.find((item) => item.id === member.user_id);
+  if (!existing && mentionLimit.value) return;
+  const label = existing?.label ?? mentionLabel(member, members);
+  const tag = `@${label} `;
+  const text = draft.value.slice(0, current.start) + tag + draft.value.slice(current.end);
+  if (text.length > maxLength) return;
+  if (!existing) selected.value = [...selected.value, { id: member.user_id, label }];
+  mention.value = null;
+  writeDraft(text, current.start + tag.length);
 }
 
 function handleKeydown(event) {
-  if (
-    event.key !== "Enter" ||
-    (!event.ctrlKey && !event.metaKey) ||
-    event.isComposing ||
-    event.keyCode === 229
-  ) return;
-
-  event.preventDefault();
-  submit();
+  if (event.isComposing || event.keyCode === 229) return;
+  if (event.key === "Enter" && (event.ctrlKey || event.metaKey)) {
+    event.preventDefault();
+    submit();
+  } else if (mention.value && event.key === "Escape") {
+    event.preventDefault();
+    mention.value = null;
+  } else if (mention.value && memberOptions.value.length && !mentionLimit.value) {
+    const size = memberOptions.value.length;
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      activeIndex.value = (activeIndex.value + (event.key === "ArrowDown" ? 1 : size - 1)) % size;
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      chooseMember(memberOptions.value[activeIndex.value]);
+    }
+  }
 }
 </script>
 
 <template>
   <form class="composer" aria-label="发送消息" @submit.prevent="submit">
+    <div v-if="mention" class="mention-panel">
+      <p class="mention-heading">提及群成员</p>
+      <p v-if="mentionLimit" class="mention-note">每条消息最多提及 {{ maxGroupMentions }} 人</p>
+      <p v-else-if="memberState === 'loading'" class="mention-note" role="status">正在加载成员…</p>
+      <button v-else-if="memberState === 'failed'" class="mention-option" type="button" @pointerdown.prevent @click="emit('load-members')">重新加载群成员</button>
+      <p v-else-if="!memberOptions.length" class="mention-note">没有匹配的群成员</p>
+      <ul v-else id="group-mention-options" class="mention-options" role="listbox" aria-label="群成员">
+        <li v-for="(member, index) in memberOptions" :key="member.user_id" role="presentation">
+          <button
+            :id="`group-mention-${index}`"
+            class="mention-option"
+            type="button"
+            role="option"
+            :aria-selected="index === activeIndex"
+            @pointerdown.prevent
+            @click="chooseMember(member)"
+          >
+            <el-avatar :size="26" :src="member.avatar">{{ member.nickname.slice(0, 1) }}</el-avatar>
+            <span>{{ mentionLabel(member, members) }}</span>
+          </button>
+        </li>
+      </ul>
+    </div>
     <div class="composer-box">
       <el-popover
         v-model:visible="attachmentsOpen"
@@ -75,16 +174,25 @@ function handleKeydown(event) {
           </button>
         </div>
       </el-popover>
+      <button v-if="group" class="composer-attach composer-mention" type="button" aria-label="提及群成员" @click="startMention">@</button>
       <el-input
         v-model="draft"
+        ref="editor"
         class="composer-input"
         type="textarea"
         :maxlength="maxLength"
         :autosize="{ minRows: 1, maxRows: 5 }"
         aria-label="输入消息"
         aria-describedby="composer-shortcut-hint"
+        :aria-controls="mention && memberOptions.length && !mentionLimit ? 'group-mention-options' : undefined"
+        :aria-activedescendant="mention && memberOptions[activeIndex] && !mentionLimit ? `group-mention-${activeIndex}` : undefined"
         placeholder="写一条消息…"
+        @input="refreshMention"
+        @click="refreshMention"
+        @blur="mention = null"
         @keydown="handleKeydown"
+        @keyup.left="refreshMention"
+        @keyup.right="refreshMention"
       />
       <el-button
         type="primary"
@@ -105,6 +213,15 @@ function handleKeydown(event) {
 </template>
 
 <style scoped>
+.composer { position: relative; }
+.composer-mention { font-weight: 700; }
+.mention-panel { position: absolute; z-index: 5; bottom: calc(100% + 8px); inset-inline-start: 0; width: min(100%, 276px); padding: 8px; background: var(--talk-paper); border: 1px solid var(--talk-line); border-radius: 13px; box-shadow: 0 12px 28px #30201825; }
+.mention-heading, .mention-note { padding: 5px 8px; color: var(--talk-muted); font-size: 12px; }
+.mention-heading { font-weight: 700; }
+.mention-options { max-height: min(228px, 40dvh); overflow: auto; list-style: none; }
+.mention-option { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 44px; padding: 6px 9px; border: 0; border-radius: 8px; background: transparent; color: var(--talk-ink); text-align: left; cursor: pointer; }
+.mention-option:hover, .mention-option[aria-selected="true"] { background: var(--talk-peach); }
+.mention-option span { min-width: 0; overflow-wrap: anywhere; }
 .composer-box {
   display: flex;
   align-items: flex-end;

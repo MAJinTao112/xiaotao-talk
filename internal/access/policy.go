@@ -103,6 +103,8 @@ func AuthorizeBody(ctx context.Context, actor model.UserInfo, body any) error {
 		}
 	case *rpcapi.GetGroupMessageListRequest:
 		return member(p.GroupId)
+	case *rpcapi.BrowseMessagesRequest:
+		return Conversation(ctx, actor.Uuid, p.ContactId)
 	case *rpcapi.RecallMessageRequest:
 		return self(&p.UserId)
 	case *rpcapi.CreateMomentRequest:

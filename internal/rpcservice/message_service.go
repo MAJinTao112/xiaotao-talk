@@ -3,6 +3,7 @@ package rpcservice
 import (
 	"context"
 
+	"xiaotao-talk/internal/rpcauth"
 	gormservice "xiaotao-talk/internal/service/gorm"
 	"xiaotao-talk/pkg/rpcapi"
 )
@@ -24,6 +25,14 @@ func (s *MessageService) GetGroupMessageList(ctx context.Context, req *rpcapi.Ge
 		return nil, err
 	}
 	message, data, code := gormservice.MessageService.GetGroupMessageList(req.GetGroupId(), req.GetAfterSeq(), int(req.GetLimit()))
+	return reply(message, code, data)
+}
+
+func (s *MessageService) BrowseMessages(ctx context.Context, req *rpcapi.BrowseMessagesRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.MessageService.BrowseMessages(ctx, rpcauth.Actor(ctx), req.GetContactId(), req.GetKeyword(), req.GetBeforeSeq(), req.GetAnchorSeq())
 	return reply(message, code, data)
 }
 

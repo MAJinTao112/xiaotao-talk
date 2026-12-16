@@ -20,6 +20,17 @@
             </div>
             <div class="chat-title-right">
               <button
+                type="button"
+                class="setting-btn archive-trigger"
+                aria-haspopup="dialog"
+                aria-label="聊天记录"
+                title="聊天记录与搜索"
+                :disabled="!sessionId"
+                @click="openArchive"
+              >
+                <el-icon aria-hidden="true"><Search /></el-icon>
+              </button>
+              <button
                 v-if="contactInfo.contact_id.startsWith('U')"
                 type="button"
                 class="call-trigger"
@@ -476,10 +487,15 @@
           </el-main>
           <el-footer class="conversation-footer">
             <ConversationComposer
+              :key="contactInfo.contact_id"
               v-model="chatMessage"
               :attachment-busy="uploadingAttachment"
+              :group="contactInfo.contact_id.startsWith('G')"
+              :members="mentionMembers"
+              :member-state="groupMembersState"
               @send="sendMessage"
               @attach="chooseAttachment"
+              @load-members="loadMentionMembers"
             />
             <input
               ref="imageInputRef"
@@ -490,6 +506,15 @@
             />
             <input ref="fileInputRef" type="file" hidden @change="uploadAttachment($event, 'file')" />
           </el-footer>
+          <ConversationArchive
+            v-if="archiveOpen"
+            :key="contactInfo.contact_id"
+            :base-url="backendUrl"
+            :contact-id="contactInfo.contact_id"
+            :contact-name="contactInfo.contact_name"
+            :recalled-seqs="recalledSeqs"
+            @close="closeArchive"
+          />
           <CallPanel
             v-if="call.phase !== 'idle'"
             :name="contactInfo.contact_name" :avatar="contactInfo.contact_avatar"
@@ -517,6 +542,7 @@ import SmallModal from "@/components/SmallModal.vue";
 import NavigationModal from "@/components/NavigationModal.vue";
 import SessionSidebar from "@/components/SessionSidebar.vue";
 import ConversationComposer from "@/components/ConversationComposer.vue";
+import ConversationArchive from "@/components/ConversationArchive.vue";
 import ConversationTimeline from "@/components/ConversationTimeline.vue";
 import CallPanel from "@/components/CallPanel.vue";
 import { useVideoCall } from "@/composables/useVideoCall";
@@ -538,6 +564,7 @@ export default {
     NavigationModal,
     SessionSidebar,
     ConversationComposer,
+    ConversationArchive,
     ConversationTimeline,
     CallPanel,
   },
@@ -547,6 +574,7 @@ export default {
     const store = useStore();
     const data = reactive({
       chatMessage: "",
+      archiveOpen: false,
       userInfo: store.state.userInfo,
       isUserContactInfoModalVisible: false,
       isGroupContactInfoModalVisible: false,
@@ -587,6 +615,7 @@ export default {
         notice: "",
       },
       groupMemberList: [],
+      groupMembersState: "idle",
       selectedGroupMembers: [],
       removeGroupMembersList: [],
     });
@@ -603,6 +632,10 @@ export default {
       );
       return combineConfirmedAndPending(data.messageList, pending, normalizeMessage);
     });
+    const mentionMembers = computed(() => data.groupMemberList.filter((member) => member.user_id !== data.userInfo.uuid));
+    const recalledSeqs = computed(() => new Set(
+      data.messageList.filter((message) => Number(message.status) === MESSAGE_STATUS_RECALLED).map((message) => message.seq)
+    ));
     let catchUpRetryTimer = null;
     let catchUpRetryDelayMs = 2000;
     let readRetryTimer = null;
@@ -790,6 +823,20 @@ export default {
     });
     onMounted(() => window.addEventListener("pagehide", videoCall.leave));
 
+    function openArchive() {
+      if (!data.sessionId) return;
+      store.commit("setActiveViewingContact", "");
+      data.archiveOpen = true;
+    }
+
+    function closeArchive() {
+      data.archiveOpen = false;
+      const contactId = data.contactInfo.contact_id;
+      if (!data.sessionId) return;
+      store.commit("setActiveViewingContact", contactId);
+      void nextTick(() => reportDisplayedRead(contactId, data.messageList));
+    }
+
     async function requestChat(path, payload) {
       const { data: response } = await axios.post(store.state.backendUrl + path, payload);
       if (response.code !== 200) throw new Error(response.message || "会话请求失败");
@@ -810,6 +857,7 @@ export default {
         ...message,
         send_avatar: avatarUrl(message.send_avatar),
         content: recalled ? "" : message.content,
+        mention_ids: recalled ? [] : message.mention_ids,
         url: recalled ? "" : message.url,
         imageSrc:
           !recalled && Number(message?.type) === MESSAGE_TYPE_IMAGE
@@ -829,6 +877,10 @@ export default {
       catchUpRetryDelayMs = 2000;
       store.commit("setActiveViewingContact", "");
       const userId = data.userInfo.uuid;
+      data.archiveOpen = false;
+      data.chatMessage = "";
+      data.groupMemberList = [];
+      data.groupMembersState = "idle";
       data.contactInfo.contact_id = contactId;
       data.sessionId = "";
       const version = syncController.beginConversation(userId, contactId);
@@ -1084,7 +1136,7 @@ export default {
       }
     };
 
-    const sendMessage = () => {
+    const sendMessage = (mentionIds) => {
       if (!data.chatMessage.trim()) return;
       if (!data.sessionId) {
         ElMessage.warning("会话尚未就绪，消息已保留在输入框");
@@ -1095,6 +1147,7 @@ export default {
         client_msg_id: createClientMsgId(),
         type: 0,
         content: data.chatMessage,
+        mention_ids: mentionIds,
         url: "",
         send_id: data.userInfo.uuid,
         send_name: data.userInfo.nickname,
@@ -1387,36 +1440,37 @@ export default {
     const closeUpdateGroupInfoModal = () => {
       handleUpdateGroupInfo();
     };
-    const getGroupMemberList = async () => {
-      const req = {
-        group_id: data.contactInfo.contact_id,
-      };
+    let memberRequest;
+    async function getGroupMemberList() {
+      const contactId = data.contactInfo.contact_id;
+      if (!contactId.startsWith("G")) return false;
+      const version = syncController.getState()?.version;
+      const request = {};
+      memberRequest = request;
+      data.groupMembersState = "loading";
+      const isCurrent = () => memberRequest === request && syncController.getState()?.version === version;
       try {
-        const rsp = await axios.post(
-          store.state.backendUrl + "/group/getGroupMemberList",
-          req
-        );
-        console.log(rsp);
-        if (rsp.data.code == 200) {
-          for (let i = 0; i < rsp.data.data.length; i++) {
-            if (!rsp.data.data[i].avatar.startsWith("http")) {
-              rsp.data.data[i].avatar =
-                store.state.backendUrl + rsp.data.data[i].avatar;
-            }
-          }
-          data.groupMemberList = rsp.data.data;
-          console.log(data.groupMemberList);
-        } else {
-          ElMessage.error(rsp.data.message);
-          console.log(rsp.data.message);
-        }
-      } catch (error) {
-        console.error(error);
+        const members = await requestChat("/group/getGroupMemberList", { group_id: contactId });
+        if (!isCurrent()) return false;
+        data.groupMemberList = (Array.isArray(members) ? members : []).map((member) => ({
+          ...member,
+          nickname: member.nickname || member.user_id,
+          avatar: avatarUrl(member.avatar),
+        }));
+        data.groupMembersState = "ready";
+        return true;
+      } catch {
+        if (isCurrent()) data.groupMembersState = "failed";
+        return false;
       }
-    };
+    }
+    function loadMentionMembers() {
+      if (data.groupMembersState !== "loading") void getGroupMemberList();
+    }
+
     const showRemoveGroupMemberModal = async () => {
-      await getGroupMemberList();
-      data.isRemoveGroupMemberModalVisible = true;
+      if (await getGroupMemberList()) data.isRemoveGroupMemberModalVisible = true;
+      else if (data.groupMembersState === "failed") ElMessage.error("无法加载群成员，请稍后重试");
     };
 
     const quitRemoveGroupMemberModal = () => {
@@ -1459,6 +1513,12 @@ export default {
     return {
       ...toRefs(data),
       displayedMessages,
+      backendUrl: store.state.backendUrl,
+      mentionMembers,
+      recalledSeqs,
+      openArchive,
+      closeArchive,
+      loadMentionMembers,
       conversationSubtitle,
       router,
       showUserContactInfoModal,
@@ -1553,6 +1613,7 @@ h3 {
 
 .chat-title, .chat-title-right { display: flex; align-items: center; }
 .setting-btn { cursor: pointer; }
+.archive-trigger:disabled { cursor: not-allowed; opacity: .55; }
 .call-trigger {
   display: inline-flex;
   align-items: center;

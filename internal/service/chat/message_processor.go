@@ -5,6 +5,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 	"unicode/utf8"
@@ -20,6 +21,7 @@ import (
 	"xiaotao-talk/internal/model"
 	myredis "xiaotao-talk/internal/service/redis"
 	"xiaotao-talk/pkg/constants"
+	"xiaotao-talk/pkg/enum/group_info/group_status_enum"
 	"xiaotao-talk/pkg/enum/message/message_status_enum"
 	"xiaotao-talk/pkg/enum/message/message_type_enum"
 	"xiaotao-talk/pkg/util/random"
@@ -152,6 +154,13 @@ func saveMessageIdempotent(db *gorm.DB, message model.Message) (model.Message, b
 			}
 			if img.UploaderId != message.SendId || img.ConversationKey != message.ConversationKey || img.IsRecalled {
 				return permanentMessageError{err: errors.New("referenced chat image is not authorized for this conversation")}
+			}
+		}
+		if len(message.MentionIDs) != 0 {
+			var err error
+			message.MentionIDs, err = currentGroupMentions(tx, message)
+			if err != nil {
+				return err
 			}
 		}
 
@@ -550,6 +559,9 @@ func buildStoredMessage(input request.ChatMessageRequest) model.Message {
 		SendAt:          sql.NullTime{Time: now, Valid: true},
 	}
 	if input.Type == message_type_enum.Text {
+		if strings.HasPrefix(input.ReceiveId, "G") {
+			message.MentionIDs = input.MentionIDs[:min(len(input.MentionIDs), maxGroupMentions)]
+		}
 		message.Url = ""
 		message.FileSize = "0B"
 		message.FileType = ""
@@ -559,6 +571,39 @@ func buildStoredMessage(input request.ChatMessageRequest) model.Message {
 		message.Url = normalizeChatImageURL(input.Url)
 	}
 	return message
+}
+
+const maxGroupMentions = 10
+
+// Keep text deliverable if a tagged member left before the queue was consumed.
+// Check membership within the same transaction as the message insert.
+func currentGroupMentions(tx *gorm.DB, message model.Message) ([]string, error) {
+	var group model.GroupInfo
+	err := tx.Clauses(clause.Locking{Strength: "SHARE"}).Select("members", "status").
+		First(&group, "uuid = ?", message.ReceiveId).Error
+	if errors.Is(err, gorm.ErrRecordNotFound) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	if group.Status != group_status_enum.NORMAL {
+		return nil, nil
+	}
+	var members []string
+	if err := json.Unmarshal(group.Members, &members); err != nil {
+		return nil, permanentMessageError{err: errors.New("invalid member list for mention")}
+	}
+	if !slices.Contains(members, message.SendId) {
+		return nil, permanentMessageError{err: errors.New("mention sender is no longer a group member")}
+	}
+	var allowed []string
+	for _, id := range message.MentionIDs {
+		if id != message.SendId && slices.Contains(members, id) && !slices.Contains(allowed, id) {
+			allowed = append(allowed, id)
+		}
+	}
+	return allowed, nil
 }
 
 func normalizeChatImageURL(raw string) string {
@@ -688,6 +733,7 @@ func deliverGroupMessage(message model.Message, duplicate bool, clients clientDi
 		ReceiveId:   message.ReceiveId,
 		Type:        message.Type,
 		Content:     message.Content,
+		MentionIDs:  message.MentionIDs,
 		Url:         message.Url,
 		FileType:    message.FileType,
 		FileName:    message.FileName,
@@ -696,6 +742,7 @@ func deliverGroupMessage(message model.Message, duplicate bool, clients clientDi
 	}
 	if message.Status == message_status_enum.Recalled {
 		response.Content = ""
+		response.MentionIDs = nil
 		response.Url = ""
 		response.FileType = ""
 		response.FileName = ""

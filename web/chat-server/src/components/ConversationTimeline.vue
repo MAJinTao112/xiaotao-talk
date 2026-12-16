@@ -181,7 +181,10 @@ function dateLabel(date) {
                 />
               </button>
             </div>
-            <p v-else class="message-body">{{ item.content }}</p>
+            <p v-else class="message-body">
+              <span v-if="item.mention_ids?.includes(viewerId)" class="message-mention">提到了我</span>
+              {{ item.content }}
+            </p>
             <div class="message-meta">
               <template v-if="group.own">
                 <button
@@ -250,6 +253,7 @@ function dateLabel(date) {
 .message-bubble { min-width: 0; max-width: 100%; padding: 9px 12px; border: 1px solid var(--talk-line); border-radius: 5px 15px 15px 15px; background: var(--talk-wash); }
 .message-group--own .message-bubble { background: var(--talk-peach); border-radius: 15px 5px 15px 15px; }
 .message-body { font-size: 14px; line-height: 1.64; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-mention { display: table; margin-bottom: 3px; padding: 1px 6px; border-radius: 6px; background: var(--talk-peach); color: var(--talk-accent-ink); font-size: 11px; font-weight: 700; }
 .message-recalled { font-size: 13px; font-style: italic; color: var(--talk-muted); line-height: 1.45; }
 .message-bubble--recalled { background: var(--talk-wash); border: 1px dashed var(--talk-line); }
 .message-group--own .message-bubble--recalled { background: var(--talk-wash); }

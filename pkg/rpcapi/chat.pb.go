@@ -1875,6 +1875,74 @@ func (x *GetMessageListRequest) GetLimit() int64 {
 	return 0
 }
 
+type BrowseMessagesRequest struct {
+	state         protoimpl.MessageState `protogen:"open.v1"`
+	ContactId     string                 `protobuf:"bytes,1,opt,name=contact_id,json=contactId,proto3" json:"contact_id,omitempty"`
+	Keyword       string                 `protobuf:"bytes,2,opt,name=keyword,proto3" json:"keyword,omitempty"`
+	BeforeSeq     int64                  `protobuf:"varint,3,opt,name=before_seq,json=beforeSeq,proto3" json:"before_seq,omitempty"`
+	AnchorSeq     int64                  `protobuf:"varint,4,opt,name=anchor_seq,json=anchorSeq,proto3" json:"anchor_seq,omitempty"`
+	unknownFields protoimpl.UnknownFields
+	sizeCache     protoimpl.SizeCache
+}
+
+func (x *BrowseMessagesRequest) Reset() {
+	*x = BrowseMessagesRequest{}
+	mi := &file_proto_chat_proto_msgTypes[35]
+	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+	ms.StoreMessageInfo(mi)
+}
+
+func (x *BrowseMessagesRequest) String() string {
+	return protoimpl.X.MessageStringOf(x)
+}
+
+func (*BrowseMessagesRequest) ProtoMessage() {}
+
+func (x *BrowseMessagesRequest) ProtoReflect() protoreflect.Message {
+	mi := &file_proto_chat_proto_msgTypes[35]
+	if x != nil {
+		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
+		if ms.LoadMessageInfo() == nil {
+			ms.StoreMessageInfo(mi)
+		}
+		return ms
+	}
+	return mi.MessageOf(x)
+}
+
+// Deprecated: Use BrowseMessagesRequest.ProtoReflect.Descriptor instead.
+func (*BrowseMessagesRequest) Descriptor() ([]byte, []int) {
+	return file_proto_chat_proto_rawDescGZIP(), []int{35}
+}
+
+func (x *BrowseMessagesRequest) GetContactId() string {
+	if x != nil {
+		return x.ContactId
+	}
+	return ""
+}
+
+func (x *BrowseMessagesRequest) GetKeyword() string {
+	if x != nil {
+		return x.Keyword
+	}
+	return ""
+}
+
+func (x *BrowseMessagesRequest) GetBeforeSeq() int64 {
+	if x != nil {
+		return x.BeforeSeq
+	}
+	return 0
+}
+
+func (x *BrowseMessagesRequest) GetAnchorSeq() int64 {
+	if x != nil {
+		return x.AnchorSeq
+	}
+	return 0
+}
+
 type GetUserInfoListRequest struct {
 	state         protoimpl.MessageState `protogen:"open.v1"`
 	OwnerId       string                 `protobuf:"bytes,1,opt,name=owner_id,json=ownerId,proto3" json:"owner_id,omitempty"`
@@ -1884,7 +1952,7 @@ type GetUserInfoListRequest struct {
 
 func (x *GetUserInfoListRequest) Reset() {
 	*x = GetUserInfoListRequest{}
-	mi := &file_proto_chat_proto_msgTypes[35]
+	mi := &file_proto_chat_proto_msgTypes[36]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1896,7 +1964,7 @@ func (x *GetUserInfoListRequest) String() string {
 func (*GetUserInfoListRequest) ProtoMessage() {}
 
 func (x *GetUserInfoListRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[35]
+	mi := &file_proto_chat_proto_msgTypes[36]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1909,7 +1977,7 @@ func (x *GetUserInfoListRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserInfoListRequest.ProtoReflect.Descriptor instead.
 func (*GetUserInfoListRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{35}
+	return file_proto_chat_proto_rawDescGZIP(), []int{36}
 }
 
 func (x *GetUserInfoListRequest) GetOwnerId() string {
@@ -1928,7 +1996,7 @@ type GetUserInfoRequest struct {
 
 func (x *GetUserInfoRequest) Reset() {
 	*x = GetUserInfoRequest{}
-	mi := &file_proto_chat_proto_msgTypes[36]
+	mi := &file_proto_chat_proto_msgTypes[37]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1940,7 +2008,7 @@ func (x *GetUserInfoRequest) String() string {
 func (*GetUserInfoRequest) ProtoMessage() {}
 
 func (x *GetUserInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[36]
+	mi := &file_proto_chat_proto_msgTypes[37]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1953,7 +2021,7 @@ func (x *GetUserInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use GetUserInfoRequest.ProtoReflect.Descriptor instead.
 func (*GetUserInfoRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{36}
+	return file_proto_chat_proto_rawDescGZIP(), []int{37}
 }
 
 func (x *GetUserInfoRequest) GetUuid() string {
@@ -1973,7 +2041,7 @@ type LeaveGroupRequest struct {
 
 func (x *LeaveGroupRequest) Reset() {
 	*x = LeaveGroupRequest{}
-	mi := &file_proto_chat_proto_msgTypes[37]
+	mi := &file_proto_chat_proto_msgTypes[38]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -1985,7 +2053,7 @@ func (x *LeaveGroupRequest) String() string {
 func (*LeaveGroupRequest) ProtoMessage() {}
 
 func (x *LeaveGroupRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[37]
+	mi := &file_proto_chat_proto_msgTypes[38]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -1998,7 +2066,7 @@ func (x *LeaveGroupRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LeaveGroupRequest.ProtoReflect.Descriptor instead.
 func (*LeaveGroupRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{37}
+	return file_proto_chat_proto_rawDescGZIP(), []int{38}
 }
 
 func (x *LeaveGroupRequest) GetUserId() string {
@@ -2026,7 +2094,7 @@ type ListMomentsRequest struct {
 
 func (x *ListMomentsRequest) Reset() {
 	*x = ListMomentsRequest{}
-	mi := &file_proto_chat_proto_msgTypes[38]
+	mi := &file_proto_chat_proto_msgTypes[39]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2038,7 +2106,7 @@ func (x *ListMomentsRequest) String() string {
 func (*ListMomentsRequest) ProtoMessage() {}
 
 func (x *ListMomentsRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[38]
+	mi := &file_proto_chat_proto_msgTypes[39]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2051,7 +2119,7 @@ func (x *ListMomentsRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ListMomentsRequest.ProtoReflect.Descriptor instead.
 func (*ListMomentsRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{38}
+	return file_proto_chat_proto_rawDescGZIP(), []int{39}
 }
 
 func (x *ListMomentsRequest) GetUserId() string {
@@ -2085,7 +2153,7 @@ type LoginRequest struct {
 
 func (x *LoginRequest) Reset() {
 	*x = LoginRequest{}
-	mi := &file_proto_chat_proto_msgTypes[39]
+	mi := &file_proto_chat_proto_msgTypes[40]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2097,7 +2165,7 @@ func (x *LoginRequest) String() string {
 func (*LoginRequest) ProtoMessage() {}
 
 func (x *LoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[39]
+	mi := &file_proto_chat_proto_msgTypes[40]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2110,7 +2178,7 @@ func (x *LoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use LoginRequest.ProtoReflect.Descriptor instead.
 func (*LoginRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{39}
+	return file_proto_chat_proto_rawDescGZIP(), []int{40}
 }
 
 func (x *LoginRequest) GetTelephone() string {
@@ -2138,7 +2206,7 @@ type MarkReadRequest struct {
 
 func (x *MarkReadRequest) Reset() {
 	*x = MarkReadRequest{}
-	mi := &file_proto_chat_proto_msgTypes[40]
+	mi := &file_proto_chat_proto_msgTypes[41]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2150,7 +2218,7 @@ func (x *MarkReadRequest) String() string {
 func (*MarkReadRequest) ProtoMessage() {}
 
 func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[40]
+	mi := &file_proto_chat_proto_msgTypes[41]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2163,7 +2231,7 @@ func (x *MarkReadRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MarkReadRequest.ProtoReflect.Descriptor instead.
 func (*MarkReadRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{40}
+	return file_proto_chat_proto_rawDescGZIP(), []int{41}
 }
 
 func (x *MarkReadRequest) GetUserId() string {
@@ -2197,7 +2265,7 @@ type MomentDetailRequest struct {
 
 func (x *MomentDetailRequest) Reset() {
 	*x = MomentDetailRequest{}
-	mi := &file_proto_chat_proto_msgTypes[41]
+	mi := &file_proto_chat_proto_msgTypes[42]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2209,7 +2277,7 @@ func (x *MomentDetailRequest) String() string {
 func (*MomentDetailRequest) ProtoMessage() {}
 
 func (x *MomentDetailRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[41]
+	mi := &file_proto_chat_proto_msgTypes[42]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2222,7 +2290,7 @@ func (x *MomentDetailRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use MomentDetailRequest.ProtoReflect.Descriptor instead.
 func (*MomentDetailRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{41}
+	return file_proto_chat_proto_rawDescGZIP(), []int{42}
 }
 
 func (x *MomentDetailRequest) GetUserId() string {
@@ -2249,7 +2317,7 @@ type OpenSessionRequest struct {
 
 func (x *OpenSessionRequest) Reset() {
 	*x = OpenSessionRequest{}
-	mi := &file_proto_chat_proto_msgTypes[42]
+	mi := &file_proto_chat_proto_msgTypes[43]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2261,7 +2329,7 @@ func (x *OpenSessionRequest) String() string {
 func (*OpenSessionRequest) ProtoMessage() {}
 
 func (x *OpenSessionRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[42]
+	mi := &file_proto_chat_proto_msgTypes[43]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2274,7 +2342,7 @@ func (x *OpenSessionRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OpenSessionRequest.ProtoReflect.Descriptor instead.
 func (*OpenSessionRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{42}
+	return file_proto_chat_proto_rawDescGZIP(), []int{43}
 }
 
 func (x *OpenSessionRequest) GetSendId() string {
@@ -2300,7 +2368,7 @@ type OwnlistRequest struct {
 
 func (x *OwnlistRequest) Reset() {
 	*x = OwnlistRequest{}
-	mi := &file_proto_chat_proto_msgTypes[43]
+	mi := &file_proto_chat_proto_msgTypes[44]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2312,7 +2380,7 @@ func (x *OwnlistRequest) String() string {
 func (*OwnlistRequest) ProtoMessage() {}
 
 func (x *OwnlistRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[43]
+	mi := &file_proto_chat_proto_msgTypes[44]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2325,7 +2393,7 @@ func (x *OwnlistRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use OwnlistRequest.ProtoReflect.Descriptor instead.
 func (*OwnlistRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{43}
+	return file_proto_chat_proto_rawDescGZIP(), []int{44}
 }
 
 func (x *OwnlistRequest) GetOwnerId() string {
@@ -2345,7 +2413,7 @@ type PassContactApplyRequest struct {
 
 func (x *PassContactApplyRequest) Reset() {
 	*x = PassContactApplyRequest{}
-	mi := &file_proto_chat_proto_msgTypes[44]
+	mi := &file_proto_chat_proto_msgTypes[45]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2357,7 +2425,7 @@ func (x *PassContactApplyRequest) String() string {
 func (*PassContactApplyRequest) ProtoMessage() {}
 
 func (x *PassContactApplyRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[44]
+	mi := &file_proto_chat_proto_msgTypes[45]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2370,7 +2438,7 @@ func (x *PassContactApplyRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use PassContactApplyRequest.ProtoReflect.Descriptor instead.
 func (*PassContactApplyRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{44}
+	return file_proto_chat_proto_rawDescGZIP(), []int{45}
 }
 
 func (x *PassContactApplyRequest) GetOwnerId() string {
@@ -2397,7 +2465,7 @@ type RecallMessageRequest struct {
 
 func (x *RecallMessageRequest) Reset() {
 	*x = RecallMessageRequest{}
-	mi := &file_proto_chat_proto_msgTypes[45]
+	mi := &file_proto_chat_proto_msgTypes[46]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2409,7 +2477,7 @@ func (x *RecallMessageRequest) String() string {
 func (*RecallMessageRequest) ProtoMessage() {}
 
 func (x *RecallMessageRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[45]
+	mi := &file_proto_chat_proto_msgTypes[46]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2422,7 +2490,7 @@ func (x *RecallMessageRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RecallMessageRequest.ProtoReflect.Descriptor instead.
 func (*RecallMessageRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{45}
+	return file_proto_chat_proto_rawDescGZIP(), []int{46}
 }
 
 func (x *RecallMessageRequest) GetUserId() string {
@@ -2451,7 +2519,7 @@ type RegisterRequest struct {
 
 func (x *RegisterRequest) Reset() {
 	*x = RegisterRequest{}
-	mi := &file_proto_chat_proto_msgTypes[46]
+	mi := &file_proto_chat_proto_msgTypes[47]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2463,7 +2531,7 @@ func (x *RegisterRequest) String() string {
 func (*RegisterRequest) ProtoMessage() {}
 
 func (x *RegisterRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[46]
+	mi := &file_proto_chat_proto_msgTypes[47]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2476,7 +2544,7 @@ func (x *RegisterRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RegisterRequest.ProtoReflect.Descriptor instead.
 func (*RegisterRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{46}
+	return file_proto_chat_proto_rawDescGZIP(), []int{47}
 }
 
 func (x *RegisterRequest) GetTelephone() string {
@@ -2518,7 +2586,7 @@ type RemoveGroupMembersRequest struct {
 
 func (x *RemoveGroupMembersRequest) Reset() {
 	*x = RemoveGroupMembersRequest{}
-	mi := &file_proto_chat_proto_msgTypes[47]
+	mi := &file_proto_chat_proto_msgTypes[48]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2530,7 +2598,7 @@ func (x *RemoveGroupMembersRequest) String() string {
 func (*RemoveGroupMembersRequest) ProtoMessage() {}
 
 func (x *RemoveGroupMembersRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[47]
+	mi := &file_proto_chat_proto_msgTypes[48]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2543,7 +2611,7 @@ func (x *RemoveGroupMembersRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use RemoveGroupMembersRequest.ProtoReflect.Descriptor instead.
 func (*RemoveGroupMembersRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{47}
+	return file_proto_chat_proto_rawDescGZIP(), []int{48}
 }
 
 func (x *RemoveGroupMembersRequest) GetGroupId() string {
@@ -2578,7 +2646,7 @@ type ResetPasswordRequest struct {
 
 func (x *ResetPasswordRequest) Reset() {
 	*x = ResetPasswordRequest{}
-	mi := &file_proto_chat_proto_msgTypes[48]
+	mi := &file_proto_chat_proto_msgTypes[49]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2590,7 +2658,7 @@ func (x *ResetPasswordRequest) String() string {
 func (*ResetPasswordRequest) ProtoMessage() {}
 
 func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[48]
+	mi := &file_proto_chat_proto_msgTypes[49]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2603,7 +2671,7 @@ func (x *ResetPasswordRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ResetPasswordRequest.ProtoReflect.Descriptor instead.
 func (*ResetPasswordRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{48}
+	return file_proto_chat_proto_rawDescGZIP(), []int{49}
 }
 
 func (x *ResetPasswordRequest) GetTelephone() string {
@@ -2636,7 +2704,7 @@ type SendSmsCodeRequest struct {
 
 func (x *SendSmsCodeRequest) Reset() {
 	*x = SendSmsCodeRequest{}
-	mi := &file_proto_chat_proto_msgTypes[49]
+	mi := &file_proto_chat_proto_msgTypes[50]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2648,7 +2716,7 @@ func (x *SendSmsCodeRequest) String() string {
 func (*SendSmsCodeRequest) ProtoMessage() {}
 
 func (x *SendSmsCodeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[49]
+	mi := &file_proto_chat_proto_msgTypes[50]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2661,7 +2729,7 @@ func (x *SendSmsCodeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SendSmsCodeRequest.ProtoReflect.Descriptor instead.
 func (*SendSmsCodeRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{49}
+	return file_proto_chat_proto_rawDescGZIP(), []int{50}
 }
 
 func (x *SendSmsCodeRequest) GetTelephone() string {
@@ -2681,7 +2749,7 @@ type SetGroupsStatusRequest struct {
 
 func (x *SetGroupsStatusRequest) Reset() {
 	*x = SetGroupsStatusRequest{}
-	mi := &file_proto_chat_proto_msgTypes[50]
+	mi := &file_proto_chat_proto_msgTypes[51]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2693,7 +2761,7 @@ func (x *SetGroupsStatusRequest) String() string {
 func (*SetGroupsStatusRequest) ProtoMessage() {}
 
 func (x *SetGroupsStatusRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[50]
+	mi := &file_proto_chat_proto_msgTypes[51]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2706,7 +2774,7 @@ func (x *SetGroupsStatusRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SetGroupsStatusRequest.ProtoReflect.Descriptor instead.
 func (*SetGroupsStatusRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{50}
+	return file_proto_chat_proto_rawDescGZIP(), []int{51}
 }
 
 func (x *SetGroupsStatusRequest) GetUuidList() []string {
@@ -2733,7 +2801,7 @@ type SmsLoginRequest struct {
 
 func (x *SmsLoginRequest) Reset() {
 	*x = SmsLoginRequest{}
-	mi := &file_proto_chat_proto_msgTypes[51]
+	mi := &file_proto_chat_proto_msgTypes[52]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2745,7 +2813,7 @@ func (x *SmsLoginRequest) String() string {
 func (*SmsLoginRequest) ProtoMessage() {}
 
 func (x *SmsLoginRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[51]
+	mi := &file_proto_chat_proto_msgTypes[52]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2758,7 +2826,7 @@ func (x *SmsLoginRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use SmsLoginRequest.ProtoReflect.Descriptor instead.
 func (*SmsLoginRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{51}
+	return file_proto_chat_proto_rawDescGZIP(), []int{52}
 }
 
 func (x *SmsLoginRequest) GetTelephone() string {
@@ -2786,7 +2854,7 @@ type ToggleMomentLikeRequest struct {
 
 func (x *ToggleMomentLikeRequest) Reset() {
 	*x = ToggleMomentLikeRequest{}
-	mi := &file_proto_chat_proto_msgTypes[52]
+	mi := &file_proto_chat_proto_msgTypes[53]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2798,7 +2866,7 @@ func (x *ToggleMomentLikeRequest) String() string {
 func (*ToggleMomentLikeRequest) ProtoMessage() {}
 
 func (x *ToggleMomentLikeRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[52]
+	mi := &file_proto_chat_proto_msgTypes[53]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2811,7 +2879,7 @@ func (x *ToggleMomentLikeRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use ToggleMomentLikeRequest.ProtoReflect.Descriptor instead.
 func (*ToggleMomentLikeRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{52}
+	return file_proto_chat_proto_rawDescGZIP(), []int{53}
 }
 
 func (x *ToggleMomentLikeRequest) GetUserId() string {
@@ -2849,7 +2917,7 @@ type UpdateGroupInfoRequest struct {
 
 func (x *UpdateGroupInfoRequest) Reset() {
 	*x = UpdateGroupInfoRequest{}
-	mi := &file_proto_chat_proto_msgTypes[53]
+	mi := &file_proto_chat_proto_msgTypes[54]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2861,7 +2929,7 @@ func (x *UpdateGroupInfoRequest) String() string {
 func (*UpdateGroupInfoRequest) ProtoMessage() {}
 
 func (x *UpdateGroupInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[53]
+	mi := &file_proto_chat_proto_msgTypes[54]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2874,7 +2942,7 @@ func (x *UpdateGroupInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateGroupInfoRequest.ProtoReflect.Descriptor instead.
 func (*UpdateGroupInfoRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{53}
+	return file_proto_chat_proto_rawDescGZIP(), []int{54}
 }
 
 func (x *UpdateGroupInfoRequest) GetOwnerId() string {
@@ -2933,7 +3001,7 @@ type UpdateUserInfoRequest struct {
 
 func (x *UpdateUserInfoRequest) Reset() {
 	*x = UpdateUserInfoRequest{}
-	mi := &file_proto_chat_proto_msgTypes[54]
+	mi := &file_proto_chat_proto_msgTypes[55]
 	ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 	ms.StoreMessageInfo(mi)
 }
@@ -2945,7 +3013,7 @@ func (x *UpdateUserInfoRequest) String() string {
 func (*UpdateUserInfoRequest) ProtoMessage() {}
 
 func (x *UpdateUserInfoRequest) ProtoReflect() protoreflect.Message {
-	mi := &file_proto_chat_proto_msgTypes[54]
+	mi := &file_proto_chat_proto_msgTypes[55]
 	if x != nil {
 		ms := protoimpl.X.MessageStateOf(protoimpl.Pointer(x))
 		if ms.LoadMessageInfo() == nil {
@@ -2958,7 +3026,7 @@ func (x *UpdateUserInfoRequest) ProtoReflect() protoreflect.Message {
 
 // Deprecated: Use UpdateUserInfoRequest.ProtoReflect.Descriptor instead.
 func (*UpdateUserInfoRequest) Descriptor() ([]byte, []int) {
-	return file_proto_chat_proto_rawDescGZIP(), []int{54}
+	return file_proto_chat_proto_rawDescGZIP(), []int{55}
 }
 
 func (x *UpdateUserInfoRequest) GetUuid() string {
@@ -3135,7 +3203,15 @@ const file_proto_chat_proto_rawDesc = "" +
 	"\vuser_one_id\x18\x01 \x01(\tR\tuserOneId\x12\x1e\n" +
 	"\vuser_two_id\x18\x02 \x01(\tR\tuserTwoId\x12\x1b\n" +
 	"\tafter_seq\x18\x03 \x01(\x03R\bafterSeq\x12\x14\n" +
-	"\x05limit\x18\x04 \x01(\x03R\x05limit\"3\n" +
+	"\x05limit\x18\x04 \x01(\x03R\x05limit\"\x8e\x01\n" +
+	"\x15BrowseMessagesRequest\x12\x1d\n" +
+	"\n" +
+	"contact_id\x18\x01 \x01(\tR\tcontactId\x12\x18\n" +
+	"\akeyword\x18\x02 \x01(\tR\akeyword\x12\x1d\n" +
+	"\n" +
+	"before_seq\x18\x03 \x01(\x03R\tbeforeSeq\x12\x1d\n" +
+	"\n" +
+	"anchor_seq\x18\x04 \x01(\x03R\tanchorSeq\"3\n" +
 	"\x16GetUserInfoListRequest\x12\x19\n" +
 	"\bowner_id\x18\x01 \x01(\tR\aownerId\"(\n" +
 	"\x12GetUserInfoRequest\x12\x12\n" +
@@ -3240,10 +3316,11 @@ const file_proto_chat_proto_rawDesc = "" +
 	"\x0fSetGroupsStatus\x12\".xiaotao.v1.SetGroupsStatusRequest\x1a\x11.xiaotao.v1.Reply\x12H\n" +
 	"\x0fUpdateGroupInfo\x12\".xiaotao.v1.UpdateGroupInfoRequest\x1a\x11.xiaotao.v1.Reply\x12N\n" +
 	"\x12GetGroupMemberList\x12%.xiaotao.v1.GetGroupMemberListRequest\x1a\x11.xiaotao.v1.Reply\x12N\n" +
-	"\x12RemoveGroupMembers\x12%.xiaotao.v1.RemoveGroupMembersRequest\x1a\x11.xiaotao.v1.Reply2\xf0\x01\n" +
+	"\x12RemoveGroupMembers\x12%.xiaotao.v1.RemoveGroupMembersRequest\x1a\x11.xiaotao.v1.Reply2\xb8\x02\n" +
 	"\x0eMessageService\x12F\n" +
 	"\x0eGetMessageList\x12!.xiaotao.v1.GetMessageListRequest\x1a\x11.xiaotao.v1.Reply\x12P\n" +
-	"\x13GetGroupMessageList\x12&.xiaotao.v1.GetGroupMessageListRequest\x1a\x11.xiaotao.v1.Reply\x12D\n" +
+	"\x13GetGroupMessageList\x12&.xiaotao.v1.GetGroupMessageListRequest\x1a\x11.xiaotao.v1.Reply\x12F\n" +
+	"\x0eBrowseMessages\x12!.xiaotao.v1.BrowseMessagesRequest\x1a\x11.xiaotao.v1.Reply\x12D\n" +
 	"\rRecallMessage\x12 .xiaotao.v1.RecallMessageRequest\x1a\x11.xiaotao.v1.Reply2\xd1\x04\n" +
 	"\rMomentService\x12B\n" +
 	"\fCreateMoment\x12\x1f.xiaotao.v1.CreateMomentRequest\x1a\x11.xiaotao.v1.Reply\x12@\n" +
@@ -3299,7 +3376,7 @@ func file_proto_chat_proto_rawDescGZIP() []byte {
 	return file_proto_chat_proto_rawDescData
 }
 
-var file_proto_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 55)
+var file_proto_chat_proto_msgTypes = make([]protoimpl.MessageInfo, 56)
 var file_proto_chat_proto_goTypes = []any{
 	(*Empty)(nil),                              // 0: xiaotao.v1.Empty
 	(*Reply)(nil),                              // 1: xiaotao.v1.Reply
@@ -3336,157 +3413,160 @@ var file_proto_chat_proto_goTypes = []any{
 	(*GetGroupMemberListRequest)(nil),          // 32: xiaotao.v1.GetGroupMemberListRequest
 	(*GetGroupMessageListRequest)(nil),         // 33: xiaotao.v1.GetGroupMessageListRequest
 	(*GetMessageListRequest)(nil),              // 34: xiaotao.v1.GetMessageListRequest
-	(*GetUserInfoListRequest)(nil),             // 35: xiaotao.v1.GetUserInfoListRequest
-	(*GetUserInfoRequest)(nil),                 // 36: xiaotao.v1.GetUserInfoRequest
-	(*LeaveGroupRequest)(nil),                  // 37: xiaotao.v1.LeaveGroupRequest
-	(*ListMomentsRequest)(nil),                 // 38: xiaotao.v1.ListMomentsRequest
-	(*LoginRequest)(nil),                       // 39: xiaotao.v1.LoginRequest
-	(*MarkReadRequest)(nil),                    // 40: xiaotao.v1.MarkReadRequest
-	(*MomentDetailRequest)(nil),                // 41: xiaotao.v1.MomentDetailRequest
-	(*OpenSessionRequest)(nil),                 // 42: xiaotao.v1.OpenSessionRequest
-	(*OwnlistRequest)(nil),                     // 43: xiaotao.v1.OwnlistRequest
-	(*PassContactApplyRequest)(nil),            // 44: xiaotao.v1.PassContactApplyRequest
-	(*RecallMessageRequest)(nil),               // 45: xiaotao.v1.RecallMessageRequest
-	(*RegisterRequest)(nil),                    // 46: xiaotao.v1.RegisterRequest
-	(*RemoveGroupMembersRequest)(nil),          // 47: xiaotao.v1.RemoveGroupMembersRequest
-	(*ResetPasswordRequest)(nil),               // 48: xiaotao.v1.ResetPasswordRequest
-	(*SendSmsCodeRequest)(nil),                 // 49: xiaotao.v1.SendSmsCodeRequest
-	(*SetGroupsStatusRequest)(nil),             // 50: xiaotao.v1.SetGroupsStatusRequest
-	(*SmsLoginRequest)(nil),                    // 51: xiaotao.v1.SmsLoginRequest
-	(*ToggleMomentLikeRequest)(nil),            // 52: xiaotao.v1.ToggleMomentLikeRequest
-	(*UpdateGroupInfoRequest)(nil),             // 53: xiaotao.v1.UpdateGroupInfoRequest
-	(*UpdateUserInfoRequest)(nil),              // 54: xiaotao.v1.UpdateUserInfoRequest
+	(*BrowseMessagesRequest)(nil),              // 35: xiaotao.v1.BrowseMessagesRequest
+	(*GetUserInfoListRequest)(nil),             // 36: xiaotao.v1.GetUserInfoListRequest
+	(*GetUserInfoRequest)(nil),                 // 37: xiaotao.v1.GetUserInfoRequest
+	(*LeaveGroupRequest)(nil),                  // 38: xiaotao.v1.LeaveGroupRequest
+	(*ListMomentsRequest)(nil),                 // 39: xiaotao.v1.ListMomentsRequest
+	(*LoginRequest)(nil),                       // 40: xiaotao.v1.LoginRequest
+	(*MarkReadRequest)(nil),                    // 41: xiaotao.v1.MarkReadRequest
+	(*MomentDetailRequest)(nil),                // 42: xiaotao.v1.MomentDetailRequest
+	(*OpenSessionRequest)(nil),                 // 43: xiaotao.v1.OpenSessionRequest
+	(*OwnlistRequest)(nil),                     // 44: xiaotao.v1.OwnlistRequest
+	(*PassContactApplyRequest)(nil),            // 45: xiaotao.v1.PassContactApplyRequest
+	(*RecallMessageRequest)(nil),               // 46: xiaotao.v1.RecallMessageRequest
+	(*RegisterRequest)(nil),                    // 47: xiaotao.v1.RegisterRequest
+	(*RemoveGroupMembersRequest)(nil),          // 48: xiaotao.v1.RemoveGroupMembersRequest
+	(*ResetPasswordRequest)(nil),               // 49: xiaotao.v1.ResetPasswordRequest
+	(*SendSmsCodeRequest)(nil),                 // 50: xiaotao.v1.SendSmsCodeRequest
+	(*SetGroupsStatusRequest)(nil),             // 51: xiaotao.v1.SetGroupsStatusRequest
+	(*SmsLoginRequest)(nil),                    // 52: xiaotao.v1.SmsLoginRequest
+	(*ToggleMomentLikeRequest)(nil),            // 53: xiaotao.v1.ToggleMomentLikeRequest
+	(*UpdateGroupInfoRequest)(nil),             // 54: xiaotao.v1.UpdateGroupInfoRequest
+	(*UpdateUserInfoRequest)(nil),              // 55: xiaotao.v1.UpdateUserInfoRequest
 }
 var file_proto_chat_proto_depIdxs = []int32{
 	7,  // 0: xiaotao.v1.Profiles.users:type_name -> xiaotao.v1.Actor
-	43, // 1: xiaotao.v1.ContactService.GetUserList:input_type -> xiaotao.v1.OwnlistRequest
-	43, // 2: xiaotao.v1.ContactService.LoadMyJoinedGroup:input_type -> xiaotao.v1.OwnlistRequest
+	44, // 1: xiaotao.v1.ContactService.GetUserList:input_type -> xiaotao.v1.OwnlistRequest
+	44, // 2: xiaotao.v1.ContactService.LoadMyJoinedGroup:input_type -> xiaotao.v1.OwnlistRequest
 	29, // 3: xiaotao.v1.ContactService.GetContactInfo:input_type -> xiaotao.v1.GetContactInfoRequest
 	23, // 4: xiaotao.v1.ContactService.DeleteContact:input_type -> xiaotao.v1.DeleteContactRequest
 	15, // 5: xiaotao.v1.ContactService.ApplyContact:input_type -> xiaotao.v1.ApplyContactRequest
-	43, // 6: xiaotao.v1.ContactService.GetNewContactList:input_type -> xiaotao.v1.OwnlistRequest
-	44, // 7: xiaotao.v1.ContactService.PassContactApply:input_type -> xiaotao.v1.PassContactApplyRequest
-	44, // 8: xiaotao.v1.ContactService.RefuseContactApply:input_type -> xiaotao.v1.PassContactApplyRequest
+	44, // 6: xiaotao.v1.ContactService.GetNewContactList:input_type -> xiaotao.v1.OwnlistRequest
+	45, // 7: xiaotao.v1.ContactService.PassContactApply:input_type -> xiaotao.v1.PassContactApplyRequest
+	45, // 8: xiaotao.v1.ContactService.RefuseContactApply:input_type -> xiaotao.v1.PassContactApplyRequest
 	17, // 9: xiaotao.v1.ContactService.BlackContact:input_type -> xiaotao.v1.BlackContactRequest
 	17, // 10: xiaotao.v1.ContactService.CancelBlackContact:input_type -> xiaotao.v1.BlackContactRequest
 	14, // 11: xiaotao.v1.ContactService.GetAddGroupList:input_type -> xiaotao.v1.AddGroupListRequest
 	16, // 12: xiaotao.v1.ContactService.BlackApply:input_type -> xiaotao.v1.BlackApplyRequest
 	30, // 13: xiaotao.v1.ContactService.GetCurContactListInChatRoom:input_type -> xiaotao.v1.GetCurContactListInChatRoomRequest
 	20, // 14: xiaotao.v1.GroupService.CreateGroup:input_type -> xiaotao.v1.CreateGroupRequest
-	43, // 15: xiaotao.v1.GroupService.LoadMyGroup:input_type -> xiaotao.v1.OwnlistRequest
+	44, // 15: xiaotao.v1.GroupService.LoadMyGroup:input_type -> xiaotao.v1.OwnlistRequest
 	18, // 16: xiaotao.v1.GroupService.CheckGroupAddMode:input_type -> xiaotao.v1.CheckGroupAddModeRequest
 	28, // 17: xiaotao.v1.GroupService.EnterGroupDirectly:input_type -> xiaotao.v1.EnterGroupDirectlyRequest
-	37, // 18: xiaotao.v1.GroupService.LeaveGroup:input_type -> xiaotao.v1.LeaveGroupRequest
+	38, // 18: xiaotao.v1.GroupService.LeaveGroup:input_type -> xiaotao.v1.LeaveGroupRequest
 	27, // 19: xiaotao.v1.GroupService.DismissGroup:input_type -> xiaotao.v1.DismissGroupRequest
 	31, // 20: xiaotao.v1.GroupService.GetGroupInfo:input_type -> xiaotao.v1.GetGroupInfoRequest
 	0,  // 21: xiaotao.v1.GroupService.GetGroupInfoList:input_type -> xiaotao.v1.Empty
 	24, // 22: xiaotao.v1.GroupService.DeleteGroups:input_type -> xiaotao.v1.DeleteGroupsRequest
-	50, // 23: xiaotao.v1.GroupService.SetGroupsStatus:input_type -> xiaotao.v1.SetGroupsStatusRequest
-	53, // 24: xiaotao.v1.GroupService.UpdateGroupInfo:input_type -> xiaotao.v1.UpdateGroupInfoRequest
+	51, // 23: xiaotao.v1.GroupService.SetGroupsStatus:input_type -> xiaotao.v1.SetGroupsStatusRequest
+	54, // 24: xiaotao.v1.GroupService.UpdateGroupInfo:input_type -> xiaotao.v1.UpdateGroupInfoRequest
 	32, // 25: xiaotao.v1.GroupService.GetGroupMemberList:input_type -> xiaotao.v1.GetGroupMemberListRequest
-	47, // 26: xiaotao.v1.GroupService.RemoveGroupMembers:input_type -> xiaotao.v1.RemoveGroupMembersRequest
+	48, // 26: xiaotao.v1.GroupService.RemoveGroupMembers:input_type -> xiaotao.v1.RemoveGroupMembersRequest
 	34, // 27: xiaotao.v1.MessageService.GetMessageList:input_type -> xiaotao.v1.GetMessageListRequest
 	33, // 28: xiaotao.v1.MessageService.GetGroupMessageList:input_type -> xiaotao.v1.GetGroupMessageListRequest
-	45, // 29: xiaotao.v1.MessageService.RecallMessage:input_type -> xiaotao.v1.RecallMessageRequest
-	21, // 30: xiaotao.v1.MomentService.CreateMoment:input_type -> xiaotao.v1.CreateMomentRequest
-	38, // 31: xiaotao.v1.MomentService.ListMoments:input_type -> xiaotao.v1.ListMomentsRequest
-	41, // 32: xiaotao.v1.MomentService.GetMomentDetail:input_type -> xiaotao.v1.MomentDetailRequest
-	52, // 33: xiaotao.v1.MomentService.ToggleLike:input_type -> xiaotao.v1.ToggleMomentLikeRequest
-	19, // 34: xiaotao.v1.MomentService.AddComment:input_type -> xiaotao.v1.CommentMomentRequest
-	25, // 35: xiaotao.v1.MomentService.DeleteMoment:input_type -> xiaotao.v1.DeleteMomentRequest
-	3,  // 36: xiaotao.v1.MomentService.ListNotifications:input_type -> xiaotao.v1.ListMomentNotificationsRequest
-	4,  // 37: xiaotao.v1.MomentService.ReadNotifications:input_type -> xiaotao.v1.ReadMomentNotificationsRequest
-	42, // 38: xiaotao.v1.SessionService.OpenSession:input_type -> xiaotao.v1.OpenSessionRequest
-	43, // 39: xiaotao.v1.SessionService.GetUserSessionList:input_type -> xiaotao.v1.OwnlistRequest
-	43, // 40: xiaotao.v1.SessionService.GetGroupSessionList:input_type -> xiaotao.v1.OwnlistRequest
-	26, // 41: xiaotao.v1.SessionService.DeleteSession:input_type -> xiaotao.v1.DeleteSessionRequest
-	22, // 42: xiaotao.v1.SessionService.CheckOpenSessionAllowed:input_type -> xiaotao.v1.CreateSessionRequest
-	40, // 43: xiaotao.v1.SessionService.MarkRead:input_type -> xiaotao.v1.MarkReadRequest
-	46, // 44: xiaotao.v1.UserService.Register:input_type -> xiaotao.v1.RegisterRequest
-	39, // 45: xiaotao.v1.UserService.Login:input_type -> xiaotao.v1.LoginRequest
-	51, // 46: xiaotao.v1.UserService.SmsLogin:input_type -> xiaotao.v1.SmsLoginRequest
-	48, // 47: xiaotao.v1.UserService.ResetPassword:input_type -> xiaotao.v1.ResetPasswordRequest
-	54, // 48: xiaotao.v1.UserService.UpdateUserInfo:input_type -> xiaotao.v1.UpdateUserInfoRequest
-	35, // 49: xiaotao.v1.UserService.GetUserInfoList:input_type -> xiaotao.v1.GetUserInfoListRequest
-	13, // 50: xiaotao.v1.UserService.AbleUsers:input_type -> xiaotao.v1.AbleUsersRequest
-	13, // 51: xiaotao.v1.UserService.DisableUsers:input_type -> xiaotao.v1.AbleUsersRequest
-	36, // 52: xiaotao.v1.UserService.GetUserInfo:input_type -> xiaotao.v1.GetUserInfoRequest
-	13, // 53: xiaotao.v1.UserService.DeleteUsers:input_type -> xiaotao.v1.AbleUsersRequest
-	13, // 54: xiaotao.v1.UserService.SetAdmin:input_type -> xiaotao.v1.AbleUsersRequest
-	49, // 55: xiaotao.v1.UserService.SendSmsCode:input_type -> xiaotao.v1.SendSmsCodeRequest
-	5,  // 56: xiaotao.v1.UserService.GetActiveActor:input_type -> xiaotao.v1.UserID
-	6,  // 57: xiaotao.v1.UserService.ListProfiles:input_type -> xiaotao.v1.UserIDs
-	5,  // 58: xiaotao.v1.UserService.IssueLogin:input_type -> xiaotao.v1.UserID
-	10, // 59: xiaotao.v1.UserService.RevokeLogin:input_type -> xiaotao.v1.RevokeLoginRequest
-	11, // 60: xiaotao.v1.ChatControlService.CloseSessions:input_type -> xiaotao.v1.CloseSessionsRequest
-	5,  // 61: xiaotao.v1.ChatControlService.ListVisibleAuthors:input_type -> xiaotao.v1.UserID
-	12, // 62: xiaotao.v1.ChatControlService.CheckMomentVisibility:input_type -> xiaotao.v1.MomentVisibilityRequest
-	2,  // 63: xiaotao.v1.ChatControlService.NotifyMomentActivity:input_type -> xiaotao.v1.MomentActivityHint
-	1,  // 64: xiaotao.v1.ContactService.GetUserList:output_type -> xiaotao.v1.Reply
-	1,  // 65: xiaotao.v1.ContactService.LoadMyJoinedGroup:output_type -> xiaotao.v1.Reply
-	1,  // 66: xiaotao.v1.ContactService.GetContactInfo:output_type -> xiaotao.v1.Reply
-	1,  // 67: xiaotao.v1.ContactService.DeleteContact:output_type -> xiaotao.v1.Reply
-	1,  // 68: xiaotao.v1.ContactService.ApplyContact:output_type -> xiaotao.v1.Reply
-	1,  // 69: xiaotao.v1.ContactService.GetNewContactList:output_type -> xiaotao.v1.Reply
-	1,  // 70: xiaotao.v1.ContactService.PassContactApply:output_type -> xiaotao.v1.Reply
-	1,  // 71: xiaotao.v1.ContactService.RefuseContactApply:output_type -> xiaotao.v1.Reply
-	1,  // 72: xiaotao.v1.ContactService.BlackContact:output_type -> xiaotao.v1.Reply
-	1,  // 73: xiaotao.v1.ContactService.CancelBlackContact:output_type -> xiaotao.v1.Reply
-	1,  // 74: xiaotao.v1.ContactService.GetAddGroupList:output_type -> xiaotao.v1.Reply
-	1,  // 75: xiaotao.v1.ContactService.BlackApply:output_type -> xiaotao.v1.Reply
-	1,  // 76: xiaotao.v1.ContactService.GetCurContactListInChatRoom:output_type -> xiaotao.v1.Reply
-	1,  // 77: xiaotao.v1.GroupService.CreateGroup:output_type -> xiaotao.v1.Reply
-	1,  // 78: xiaotao.v1.GroupService.LoadMyGroup:output_type -> xiaotao.v1.Reply
-	1,  // 79: xiaotao.v1.GroupService.CheckGroupAddMode:output_type -> xiaotao.v1.Reply
-	1,  // 80: xiaotao.v1.GroupService.EnterGroupDirectly:output_type -> xiaotao.v1.Reply
-	1,  // 81: xiaotao.v1.GroupService.LeaveGroup:output_type -> xiaotao.v1.Reply
-	1,  // 82: xiaotao.v1.GroupService.DismissGroup:output_type -> xiaotao.v1.Reply
-	1,  // 83: xiaotao.v1.GroupService.GetGroupInfo:output_type -> xiaotao.v1.Reply
-	1,  // 84: xiaotao.v1.GroupService.GetGroupInfoList:output_type -> xiaotao.v1.Reply
-	1,  // 85: xiaotao.v1.GroupService.DeleteGroups:output_type -> xiaotao.v1.Reply
-	1,  // 86: xiaotao.v1.GroupService.SetGroupsStatus:output_type -> xiaotao.v1.Reply
-	1,  // 87: xiaotao.v1.GroupService.UpdateGroupInfo:output_type -> xiaotao.v1.Reply
-	1,  // 88: xiaotao.v1.GroupService.GetGroupMemberList:output_type -> xiaotao.v1.Reply
-	1,  // 89: xiaotao.v1.GroupService.RemoveGroupMembers:output_type -> xiaotao.v1.Reply
-	1,  // 90: xiaotao.v1.MessageService.GetMessageList:output_type -> xiaotao.v1.Reply
-	1,  // 91: xiaotao.v1.MessageService.GetGroupMessageList:output_type -> xiaotao.v1.Reply
-	1,  // 92: xiaotao.v1.MessageService.RecallMessage:output_type -> xiaotao.v1.Reply
-	1,  // 93: xiaotao.v1.MomentService.CreateMoment:output_type -> xiaotao.v1.Reply
-	1,  // 94: xiaotao.v1.MomentService.ListMoments:output_type -> xiaotao.v1.Reply
-	1,  // 95: xiaotao.v1.MomentService.GetMomentDetail:output_type -> xiaotao.v1.Reply
-	1,  // 96: xiaotao.v1.MomentService.ToggleLike:output_type -> xiaotao.v1.Reply
-	1,  // 97: xiaotao.v1.MomentService.AddComment:output_type -> xiaotao.v1.Reply
-	1,  // 98: xiaotao.v1.MomentService.DeleteMoment:output_type -> xiaotao.v1.Reply
-	1,  // 99: xiaotao.v1.MomentService.ListNotifications:output_type -> xiaotao.v1.Reply
-	1,  // 100: xiaotao.v1.MomentService.ReadNotifications:output_type -> xiaotao.v1.Reply
-	1,  // 101: xiaotao.v1.SessionService.OpenSession:output_type -> xiaotao.v1.Reply
-	1,  // 102: xiaotao.v1.SessionService.GetUserSessionList:output_type -> xiaotao.v1.Reply
-	1,  // 103: xiaotao.v1.SessionService.GetGroupSessionList:output_type -> xiaotao.v1.Reply
-	1,  // 104: xiaotao.v1.SessionService.DeleteSession:output_type -> xiaotao.v1.Reply
-	1,  // 105: xiaotao.v1.SessionService.CheckOpenSessionAllowed:output_type -> xiaotao.v1.Reply
-	1,  // 106: xiaotao.v1.SessionService.MarkRead:output_type -> xiaotao.v1.Reply
-	1,  // 107: xiaotao.v1.UserService.Register:output_type -> xiaotao.v1.Reply
-	1,  // 108: xiaotao.v1.UserService.Login:output_type -> xiaotao.v1.Reply
-	1,  // 109: xiaotao.v1.UserService.SmsLogin:output_type -> xiaotao.v1.Reply
-	1,  // 110: xiaotao.v1.UserService.ResetPassword:output_type -> xiaotao.v1.Reply
-	1,  // 111: xiaotao.v1.UserService.UpdateUserInfo:output_type -> xiaotao.v1.Reply
-	1,  // 112: xiaotao.v1.UserService.GetUserInfoList:output_type -> xiaotao.v1.Reply
-	1,  // 113: xiaotao.v1.UserService.AbleUsers:output_type -> xiaotao.v1.Reply
-	1,  // 114: xiaotao.v1.UserService.DisableUsers:output_type -> xiaotao.v1.Reply
-	1,  // 115: xiaotao.v1.UserService.GetUserInfo:output_type -> xiaotao.v1.Reply
-	1,  // 116: xiaotao.v1.UserService.DeleteUsers:output_type -> xiaotao.v1.Reply
-	1,  // 117: xiaotao.v1.UserService.SetAdmin:output_type -> xiaotao.v1.Reply
-	1,  // 118: xiaotao.v1.UserService.SendSmsCode:output_type -> xiaotao.v1.Reply
-	7,  // 119: xiaotao.v1.UserService.GetActiveActor:output_type -> xiaotao.v1.Actor
-	8,  // 120: xiaotao.v1.UserService.ListProfiles:output_type -> xiaotao.v1.Profiles
-	9,  // 121: xiaotao.v1.UserService.IssueLogin:output_type -> xiaotao.v1.LoginSession
-	0,  // 122: xiaotao.v1.UserService.RevokeLogin:output_type -> xiaotao.v1.Empty
-	0,  // 123: xiaotao.v1.ChatControlService.CloseSessions:output_type -> xiaotao.v1.Empty
-	6,  // 124: xiaotao.v1.ChatControlService.ListVisibleAuthors:output_type -> xiaotao.v1.UserIDs
-	0,  // 125: xiaotao.v1.ChatControlService.CheckMomentVisibility:output_type -> xiaotao.v1.Empty
-	0,  // 126: xiaotao.v1.ChatControlService.NotifyMomentActivity:output_type -> xiaotao.v1.Empty
-	64, // [64:127] is the sub-list for method output_type
-	1,  // [1:64] is the sub-list for method input_type
+	35, // 29: xiaotao.v1.MessageService.BrowseMessages:input_type -> xiaotao.v1.BrowseMessagesRequest
+	46, // 30: xiaotao.v1.MessageService.RecallMessage:input_type -> xiaotao.v1.RecallMessageRequest
+	21, // 31: xiaotao.v1.MomentService.CreateMoment:input_type -> xiaotao.v1.CreateMomentRequest
+	39, // 32: xiaotao.v1.MomentService.ListMoments:input_type -> xiaotao.v1.ListMomentsRequest
+	42, // 33: xiaotao.v1.MomentService.GetMomentDetail:input_type -> xiaotao.v1.MomentDetailRequest
+	53, // 34: xiaotao.v1.MomentService.ToggleLike:input_type -> xiaotao.v1.ToggleMomentLikeRequest
+	19, // 35: xiaotao.v1.MomentService.AddComment:input_type -> xiaotao.v1.CommentMomentRequest
+	25, // 36: xiaotao.v1.MomentService.DeleteMoment:input_type -> xiaotao.v1.DeleteMomentRequest
+	3,  // 37: xiaotao.v1.MomentService.ListNotifications:input_type -> xiaotao.v1.ListMomentNotificationsRequest
+	4,  // 38: xiaotao.v1.MomentService.ReadNotifications:input_type -> xiaotao.v1.ReadMomentNotificationsRequest
+	43, // 39: xiaotao.v1.SessionService.OpenSession:input_type -> xiaotao.v1.OpenSessionRequest
+	44, // 40: xiaotao.v1.SessionService.GetUserSessionList:input_type -> xiaotao.v1.OwnlistRequest
+	44, // 41: xiaotao.v1.SessionService.GetGroupSessionList:input_type -> xiaotao.v1.OwnlistRequest
+	26, // 42: xiaotao.v1.SessionService.DeleteSession:input_type -> xiaotao.v1.DeleteSessionRequest
+	22, // 43: xiaotao.v1.SessionService.CheckOpenSessionAllowed:input_type -> xiaotao.v1.CreateSessionRequest
+	41, // 44: xiaotao.v1.SessionService.MarkRead:input_type -> xiaotao.v1.MarkReadRequest
+	47, // 45: xiaotao.v1.UserService.Register:input_type -> xiaotao.v1.RegisterRequest
+	40, // 46: xiaotao.v1.UserService.Login:input_type -> xiaotao.v1.LoginRequest
+	52, // 47: xiaotao.v1.UserService.SmsLogin:input_type -> xiaotao.v1.SmsLoginRequest
+	49, // 48: xiaotao.v1.UserService.ResetPassword:input_type -> xiaotao.v1.ResetPasswordRequest
+	55, // 49: xiaotao.v1.UserService.UpdateUserInfo:input_type -> xiaotao.v1.UpdateUserInfoRequest
+	36, // 50: xiaotao.v1.UserService.GetUserInfoList:input_type -> xiaotao.v1.GetUserInfoListRequest
+	13, // 51: xiaotao.v1.UserService.AbleUsers:input_type -> xiaotao.v1.AbleUsersRequest
+	13, // 52: xiaotao.v1.UserService.DisableUsers:input_type -> xiaotao.v1.AbleUsersRequest
+	37, // 53: xiaotao.v1.UserService.GetUserInfo:input_type -> xiaotao.v1.GetUserInfoRequest
+	13, // 54: xiaotao.v1.UserService.DeleteUsers:input_type -> xiaotao.v1.AbleUsersRequest
+	13, // 55: xiaotao.v1.UserService.SetAdmin:input_type -> xiaotao.v1.AbleUsersRequest
+	50, // 56: xiaotao.v1.UserService.SendSmsCode:input_type -> xiaotao.v1.SendSmsCodeRequest
+	5,  // 57: xiaotao.v1.UserService.GetActiveActor:input_type -> xiaotao.v1.UserID
+	6,  // 58: xiaotao.v1.UserService.ListProfiles:input_type -> xiaotao.v1.UserIDs
+	5,  // 59: xiaotao.v1.UserService.IssueLogin:input_type -> xiaotao.v1.UserID
+	10, // 60: xiaotao.v1.UserService.RevokeLogin:input_type -> xiaotao.v1.RevokeLoginRequest
+	11, // 61: xiaotao.v1.ChatControlService.CloseSessions:input_type -> xiaotao.v1.CloseSessionsRequest
+	5,  // 62: xiaotao.v1.ChatControlService.ListVisibleAuthors:input_type -> xiaotao.v1.UserID
+	12, // 63: xiaotao.v1.ChatControlService.CheckMomentVisibility:input_type -> xiaotao.v1.MomentVisibilityRequest
+	2,  // 64: xiaotao.v1.ChatControlService.NotifyMomentActivity:input_type -> xiaotao.v1.MomentActivityHint
+	1,  // 65: xiaotao.v1.ContactService.GetUserList:output_type -> xiaotao.v1.Reply
+	1,  // 66: xiaotao.v1.ContactService.LoadMyJoinedGroup:output_type -> xiaotao.v1.Reply
+	1,  // 67: xiaotao.v1.ContactService.GetContactInfo:output_type -> xiaotao.v1.Reply
+	1,  // 68: xiaotao.v1.ContactService.DeleteContact:output_type -> xiaotao.v1.Reply
+	1,  // 69: xiaotao.v1.ContactService.ApplyContact:output_type -> xiaotao.v1.Reply
+	1,  // 70: xiaotao.v1.ContactService.GetNewContactList:output_type -> xiaotao.v1.Reply
+	1,  // 71: xiaotao.v1.ContactService.PassContactApply:output_type -> xiaotao.v1.Reply
+	1,  // 72: xiaotao.v1.ContactService.RefuseContactApply:output_type -> xiaotao.v1.Reply
+	1,  // 73: xiaotao.v1.ContactService.BlackContact:output_type -> xiaotao.v1.Reply
+	1,  // 74: xiaotao.v1.ContactService.CancelBlackContact:output_type -> xiaotao.v1.Reply
+	1,  // 75: xiaotao.v1.ContactService.GetAddGroupList:output_type -> xiaotao.v1.Reply
+	1,  // 76: xiaotao.v1.ContactService.BlackApply:output_type -> xiaotao.v1.Reply
+	1,  // 77: xiaotao.v1.ContactService.GetCurContactListInChatRoom:output_type -> xiaotao.v1.Reply
+	1,  // 78: xiaotao.v1.GroupService.CreateGroup:output_type -> xiaotao.v1.Reply
+	1,  // 79: xiaotao.v1.GroupService.LoadMyGroup:output_type -> xiaotao.v1.Reply
+	1,  // 80: xiaotao.v1.GroupService.CheckGroupAddMode:output_type -> xiaotao.v1.Reply
+	1,  // 81: xiaotao.v1.GroupService.EnterGroupDirectly:output_type -> xiaotao.v1.Reply
+	1,  // 82: xiaotao.v1.GroupService.LeaveGroup:output_type -> xiaotao.v1.Reply
+	1,  // 83: xiaotao.v1.GroupService.DismissGroup:output_type -> xiaotao.v1.Reply
+	1,  // 84: xiaotao.v1.GroupService.GetGroupInfo:output_type -> xiaotao.v1.Reply
+	1,  // 85: xiaotao.v1.GroupService.GetGroupInfoList:output_type -> xiaotao.v1.Reply
+	1,  // 86: xiaotao.v1.GroupService.DeleteGroups:output_type -> xiaotao.v1.Reply
+	1,  // 87: xiaotao.v1.GroupService.SetGroupsStatus:output_type -> xiaotao.v1.Reply
+	1,  // 88: xiaotao.v1.GroupService.UpdateGroupInfo:output_type -> xiaotao.v1.Reply
+	1,  // 89: xiaotao.v1.GroupService.GetGroupMemberList:output_type -> xiaotao.v1.Reply
+	1,  // 90: xiaotao.v1.GroupService.RemoveGroupMembers:output_type -> xiaotao.v1.Reply
+	1,  // 91: xiaotao.v1.MessageService.GetMessageList:output_type -> xiaotao.v1.Reply
+	1,  // 92: xiaotao.v1.MessageService.GetGroupMessageList:output_type -> xiaotao.v1.Reply
+	1,  // 93: xiaotao.v1.MessageService.BrowseMessages:output_type -> xiaotao.v1.Reply
+	1,  // 94: xiaotao.v1.MessageService.RecallMessage:output_type -> xiaotao.v1.Reply
+	1,  // 95: xiaotao.v1.MomentService.CreateMoment:output_type -> xiaotao.v1.Reply
+	1,  // 96: xiaotao.v1.MomentService.ListMoments:output_type -> xiaotao.v1.Reply
+	1,  // 97: xiaotao.v1.MomentService.GetMomentDetail:output_type -> xiaotao.v1.Reply
+	1,  // 98: xiaotao.v1.MomentService.ToggleLike:output_type -> xiaotao.v1.Reply
+	1,  // 99: xiaotao.v1.MomentService.AddComment:output_type -> xiaotao.v1.Reply
+	1,  // 100: xiaotao.v1.MomentService.DeleteMoment:output_type -> xiaotao.v1.Reply
+	1,  // 101: xiaotao.v1.MomentService.ListNotifications:output_type -> xiaotao.v1.Reply
+	1,  // 102: xiaotao.v1.MomentService.ReadNotifications:output_type -> xiaotao.v1.Reply
+	1,  // 103: xiaotao.v1.SessionService.OpenSession:output_type -> xiaotao.v1.Reply
+	1,  // 104: xiaotao.v1.SessionService.GetUserSessionList:output_type -> xiaotao.v1.Reply
+	1,  // 105: xiaotao.v1.SessionService.GetGroupSessionList:output_type -> xiaotao.v1.Reply
+	1,  // 106: xiaotao.v1.SessionService.DeleteSession:output_type -> xiaotao.v1.Reply
+	1,  // 107: xiaotao.v1.SessionService.CheckOpenSessionAllowed:output_type -> xiaotao.v1.Reply
+	1,  // 108: xiaotao.v1.SessionService.MarkRead:output_type -> xiaotao.v1.Reply
+	1,  // 109: xiaotao.v1.UserService.Register:output_type -> xiaotao.v1.Reply
+	1,  // 110: xiaotao.v1.UserService.Login:output_type -> xiaotao.v1.Reply
+	1,  // 111: xiaotao.v1.UserService.SmsLogin:output_type -> xiaotao.v1.Reply
+	1,  // 112: xiaotao.v1.UserService.ResetPassword:output_type -> xiaotao.v1.Reply
+	1,  // 113: xiaotao.v1.UserService.UpdateUserInfo:output_type -> xiaotao.v1.Reply
+	1,  // 114: xiaotao.v1.UserService.GetUserInfoList:output_type -> xiaotao.v1.Reply
+	1,  // 115: xiaotao.v1.UserService.AbleUsers:output_type -> xiaotao.v1.Reply
+	1,  // 116: xiaotao.v1.UserService.DisableUsers:output_type -> xiaotao.v1.Reply
+	1,  // 117: xiaotao.v1.UserService.GetUserInfo:output_type -> xiaotao.v1.Reply
+	1,  // 118: xiaotao.v1.UserService.DeleteUsers:output_type -> xiaotao.v1.Reply
+	1,  // 119: xiaotao.v1.UserService.SetAdmin:output_type -> xiaotao.v1.Reply
+	1,  // 120: xiaotao.v1.UserService.SendSmsCode:output_type -> xiaotao.v1.Reply
+	7,  // 121: xiaotao.v1.UserService.GetActiveActor:output_type -> xiaotao.v1.Actor
+	8,  // 122: xiaotao.v1.UserService.ListProfiles:output_type -> xiaotao.v1.Profiles
+	9,  // 123: xiaotao.v1.UserService.IssueLogin:output_type -> xiaotao.v1.LoginSession
+	0,  // 124: xiaotao.v1.UserService.RevokeLogin:output_type -> xiaotao.v1.Empty
+	0,  // 125: xiaotao.v1.ChatControlService.CloseSessions:output_type -> xiaotao.v1.Empty
+	6,  // 126: xiaotao.v1.ChatControlService.ListVisibleAuthors:output_type -> xiaotao.v1.UserIDs
+	0,  // 127: xiaotao.v1.ChatControlService.CheckMomentVisibility:output_type -> xiaotao.v1.Empty
+	0,  // 128: xiaotao.v1.ChatControlService.NotifyMomentActivity:output_type -> xiaotao.v1.Empty
+	65, // [65:129] is the sub-list for method output_type
+	1,  // [1:65] is the sub-list for method input_type
 	1,  // [1:1] is the sub-list for extension type_name
 	1,  // [1:1] is the sub-list for extension extendee
 	0,  // [0:1] is the sub-list for field type_name
@@ -3503,7 +3583,7 @@ func file_proto_chat_proto_init() {
 			GoPackagePath: reflect.TypeOf(x{}).PkgPath(),
 			RawDescriptor: unsafe.Slice(unsafe.StringData(file_proto_chat_proto_rawDesc), len(file_proto_chat_proto_rawDesc)),
 			NumEnums:      0,
-			NumMessages:   55,
+			NumMessages:   56,
 			NumExtensions: 0,
 			NumServices:   7,
 		},
