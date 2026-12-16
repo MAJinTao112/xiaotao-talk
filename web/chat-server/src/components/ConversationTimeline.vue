@@ -140,7 +140,7 @@ function dateLabel(date) {
         <div class="message-stack">
           <span v-if="!group.own" class="message-author">{{ group.senderName }}</span>
           <div
-            v-for="item in group.items"
+            v-for="(item, itemIndex) in group.items"
             :key="item.key"
             class="message-bubble"
             :class="{
@@ -156,7 +156,13 @@ function dateLabel(date) {
                 <strong>{{ item.file_name }}</strong>
                 <small>{{ item.file_size }}</small>
               </div>
-              <button v-if="!group.own" type="button" class="message-file-download" @click="emit('download', item.file_name)">
+              <button
+                v-if="!item.isPending"
+                type="button"
+                class="message-file-download"
+                :aria-label="`下载：${item.file_name}`"
+                @click="emit('download', item)"
+              >
                 <el-icon aria-hidden="true"><Download /></el-icon><span>下载</span>
               </button>
             </div>
@@ -194,11 +200,14 @@ function dateLabel(date) {
                 >
                   撤回
                 </button>
-                <span class="message-delivery-state">{{
+                <span
+                  v-if="item.isRecalled || item.isPending || itemIndex === group.items.length - 1"
+                  class="message-delivery-state"
+                >{{
                   item.isRecalled ? "已撤回" : item.isPending ? "保存中" : "已保存"
                 }}</span>
               </template>
-              <time v-if="item.time" :datetime="item.dateTime" class="message-time">{{ item.time }}</time>
+              <time v-if="item.time && itemIndex === group.items.length - 1" :datetime="item.dateTime" class="message-time">{{ item.time }}</time>
             </div>
           </div>
         </div>
@@ -230,22 +239,22 @@ function dateLabel(date) {
 .transcript-empty { display: grid; justify-items: center; gap: 12px; padding: 36px 16px; text-align: center; color: var(--talk-muted); font-size: 13px; }
 .transcript-empty-icon { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 13px; background: var(--talk-peach); color: var(--talk-accent-ink); font-size: 21px; }
 .transcript-day + .transcript-day { margin-top: 25px; }
-.transcript-date { display: flex; align-items: center; gap: 14px; margin: 0 0 22px; color: var(--talk-muted); font-size: 11px; font-weight: 600; }
-.transcript-date::before, .transcript-date::after { content: ""; flex: 1; height: 1px; background: var(--talk-line); }
-.transcript-groups { display: grid; gap: 16px; list-style: none; }
-.message-group { display: flex; gap: 9px; align-items: flex-end; min-width: 0; }
+.transcript-date { display: table; margin: 0 auto 24px; padding: 4px 12px; border: 1px solid var(--talk-line); border-radius: 999px; background: var(--talk-wash); color: var(--talk-muted); font-size: 11px; font-weight: 600; }
+.transcript-groups { display: grid; gap: 19px; list-style: none; }
+.message-group { display: flex; gap: 10px; align-items: flex-start; min-width: 0; }
 .message-group--own { justify-content: flex-end; }
-.message-avatar { flex: none; background: var(--talk-stone); color: var(--talk-ink); }
-.message-stack { display: grid; justify-items: start; min-width: 0; max-width: min(78%, 620px); gap: 3px; }
+.message-avatar { flex: none; border-radius: 10px; background: var(--talk-stone); color: var(--talk-ink); }
+.message-stack { display: grid; justify-items: start; min-width: 0; max-width: min(86%, 550px); gap: 4px; }
 .message-group--own .message-stack { justify-items: end; }
-.message-author { color: var(--talk-muted); font-size: 11px; font-weight: 650; padding: 0 4px 3px; }
-.message-bubble { min-width: 0; max-width: 100%; padding: 8px 11px 6px; border-radius: 15px 15px 15px 5px; background: var(--talk-stone); }
-.message-group--own .message-bubble { background: var(--talk-peach); border-radius: 15px 15px 5px 15px; }
-.message-body { font-size: 14px; line-height: 1.57; white-space: pre-wrap; overflow-wrap: anywhere; }
+.message-author { color: var(--talk-muted); font-size: 11px; font-weight: 650; padding: 0 3px 2px; }
+.message-bubble { min-width: 0; max-width: 100%; padding: 9px 12px; border: 1px solid var(--talk-line); border-radius: 5px 15px 15px 15px; background: var(--talk-wash); }
+.message-group--own .message-bubble { background: var(--talk-peach); border-radius: 15px 5px 15px 15px; }
+.message-body { font-size: 14px; line-height: 1.64; white-space: pre-wrap; overflow-wrap: anywhere; }
 .message-recalled { font-size: 13px; font-style: italic; color: var(--talk-muted); line-height: 1.45; }
 .message-bubble--recalled { background: var(--talk-wash); border: 1px dashed var(--talk-line); }
 .message-group--own .message-bubble--recalled { background: var(--talk-wash); }
 .message-meta { display: flex; justify-content: flex-end; align-items: center; gap: 6px; margin-top: 3px; }
+.message-meta:empty { display: none; }
 .message-delivery-state { color: var(--talk-muted); font-size: 10px; line-height: 1.2; }
 .message-retry,
 .message-recall { border: 0; padding: 0; background: transparent; color: var(--talk-accent-ink); font-size: 10px; font-weight: 600; cursor: pointer; text-decoration: underline; }
@@ -256,13 +265,20 @@ function dateLabel(date) {
 .message-file-copy { min-width: 0; display: grid; gap: 2px; }
 .message-file-copy strong { font-size: 13px; overflow-wrap: anywhere; }
 .message-file-copy small { font-size: 11px; color: var(--talk-muted); }
-.message-file-download { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding-inline: 7px; border: 0; border-radius: 8px; min-height: 38px; background: var(--talk-wash); color: var(--talk-ink); font-size: 12px; cursor: pointer; }
+.message-file-download { flex: none; display: inline-flex; align-items: center; justify-content: center; gap: 4px; padding-inline: 7px; border: 0; border-radius: 8px; min-width: 44px; min-height: 44px; background: var(--talk-wash); color: var(--talk-ink); font-size: 12px; cursor: pointer; }
 .message-file-download:hover { background: var(--talk-peach); }
 
 .message-bubble--image { padding: 6px; }
 .message-image-wrap { display: block; }
 .message-image-btn { display: block; border: 0; padding: 0; background: transparent; cursor: zoom-in; border-radius: 10px; overflow: hidden; }
 .message-image-thumb { display: block; max-width: min(240px, 56vw); max-height: 220px; width: auto; height: auto; object-fit: cover; border-radius: 10px; background: var(--talk-wash); }
+
+@media (max-width: 760px) {
+  .transcript-date { margin-bottom: 17px; }
+  .transcript-groups { gap: 15px; }
+  .message-group { gap: 7px; }
+  .message-avatar { width: 30px; height: 30px; }
+}
 
 .image-lightbox {
   position: fixed;

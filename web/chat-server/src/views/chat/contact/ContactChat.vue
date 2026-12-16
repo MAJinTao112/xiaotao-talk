@@ -475,42 +475,20 @@
             </el-scrollbar>
           </el-main>
           <el-footer class="conversation-footer">
-            <ConversationComposer v-model="chatMessage" @send="sendMessage">
-              <template #tools>
-                <div class="composer-tool-group">
-                  <input
-                    ref="imageInputRef"
-                    type="file"
-                    accept="image/jpeg,image/png,image/gif,image/webp"
-                    class="sr-only-file-input"
-                    @change="handleImageSelect"
-                  />
-                  <button
-                    type="button"
-                    class="attachment-button"
-                    :disabled="uploadingImage"
-                    @click="triggerImageSelect"
-                  >
-                    <el-icon aria-hidden="true"><Picture /></el-icon>
-                    <span>{{ uploadingImage ? "上传中…" : "发送图片" }}</span>
-                  </button>
-                  <el-upload
-                    v-model:file-list="fileList"
-                    ref="uploadRef"
-                    :auto-upload="true"
-                    :show-file-list="false"
-                    :action="uploadPath"
-                    :on-success="handleUploadSuccess"
-                    :before-upload="beforeFileUpload"
-                  >
-                    <button type="button" class="attachment-button">
-                      <el-icon aria-hidden="true"><Paperclip /></el-icon>
-                      <span>发送文件</span>
-                    </button>
-                  </el-upload>
-                </div>
-              </template>
-            </ConversationComposer>
+            <ConversationComposer
+              v-model="chatMessage"
+              :attachment-busy="uploadingAttachment"
+              @send="sendMessage"
+              @attach="chooseAttachment"
+            />
+            <input
+              ref="imageInputRef"
+              type="file"
+              accept="image/jpeg,image/png,image/gif,image/webp"
+              hidden
+              @change="uploadAttachment($event, 'image')"
+            />
+            <input ref="fileInputRef" type="file" hidden @change="uploadAttachment($event, 'file')" />
           </el-footer>
           <CallPanel
             v-if="call.phase !== 'idle'"
@@ -595,11 +573,9 @@ export default {
       innerRef: null,
       scrollbarRef: null,
       addGroupList: [],
-      uploadRef: null,
-      uploadPath: store.state.backendUrl + "/message/uploadFile",
-      fileList: [],
       imageInputRef: null,
-      uploadingImage: false,
+      fileInputRef: null,
+      uploadingAttachment: false,
       uploadAvatarRef: null,
       uploadAvatarPath: store.state.backendUrl + "/message/uploadAvatar",
       avatarList: [],
@@ -1072,9 +1048,9 @@ export default {
       });
       router.push("/chat/sessionlist");
     };
-    const dispatchOutboundMessage = (payload) => {
-      const accountId = data.userInfo.uuid;
-      const contactId = data.contactInfo.contact_id;
+    const dispatchOutboundMessage = (payload, accountId = data.userInfo.uuid) => {
+      if (accountId !== store.state.userInfo.uuid) return;
+      const contactId = payload.receive_id;
       const entry = {
         client_msg_id: payload.client_msg_id,
         payload,
@@ -1087,7 +1063,7 @@ export default {
         },
       };
       store.commit("enqueuePendingMessage", { accountId, contactId, entry });
-      scrollToBottom();
+      if (contactId === data.contactInfo.contact_id) scrollToBottom();
       const socket = store.state.socket;
       if (socket?.readyState === WebSocket.OPEN) {
         socket.send(JSON.stringify(payload));
@@ -1132,104 +1108,65 @@ export default {
       dispatchOutboundMessage(chatMessageRequest);
     };
 
-    const sendFileMessage = async (fileUrl) => {
-      const chatFileMessageRequest = {
-        session_id: data.sessionId,
-        client_msg_id: createClientMsgId(),
-        type: 2,
-        content: "",
-        url: fileUrl,
-        send_id: data.userInfo.uuid,
-        send_name: data.userInfo.nickname,
-        send_avatar: data.userInfo.avatar,
-        receive_id: data.contactInfo.contact_id,
-        file_size: getFileSize(data.fileList[0].size),
-        file_name: [...data.fileList[0].name].slice(0, 50).join(""),
-        file_type: extractShortFileType(data.fileList[0].name, data.fileList[0].type),
-      };
-      dispatchOutboundMessage(chatFileMessageRequest);
-    };
-
-    const triggerImageSelect = () => {
+    const chooseAttachment = (kind) => {
       if (!data.sessionId) {
         ElMessage.warning("会话尚未就绪，请稍后再试");
         return;
       }
-      data.imageInputRef?.click();
+      const input = kind === "image" ? data.imageInputRef : data.fileInputRef;
+      input?.click();
     };
 
-    const handleImageSelect = async (event) => {
-      const file = event?.target?.files?.[0];
-      if (event?.target) {
-        event.target.value = "";
-      }
-      if (!file) return;
-      if (!data.sessionId || !data.contactInfo.contact_id) {
+    const uploadAttachment = async (event, kind) => {
+      const file = event.target.files?.[0];
+      event.target.value = "";
+      if (!file || data.uploadingAttachment) return;
+      const { sessionId, contactInfo, userInfo } = data;
+      const targetId = contactInfo.contact_id;
+      const { uuid, nickname, avatar } = userInfo;
+      if (!sessionId || !targetId || !uuid) {
         ElMessage.warning("会话尚未就绪，请稍后再试");
         return;
       }
-      const maxBytes = 10 * 1024 * 1024;
-      if (file.size > maxBytes) {
-        ElMessage.error("图片大小不能超过 10MB");
+      const isImage = kind === "image";
+      const label = isImage ? "图片" : "文件";
+      const maxMB = isImage ? 10 : 50;
+      if (file.size > maxMB * 1024 * 1024) {
+        ElMessage.error(`${label}大小不能超过 ${maxMB} MB`);
         return;
       }
-      const targetContactId = data.contactInfo.contact_id;
-      const targetSessionId = data.sessionId;
       const formData = new FormData();
       formData.append("file", file);
-      formData.append("receive_id", targetContactId);
-      data.uploadingImage = true;
+      if (isImage) formData.append("receive_id", targetId);
+      data.uploadingAttachment = true;
       try {
-        const rsp = await axios.post(
-          store.state.backendUrl + "/message/uploadImage",
+        const { data: response } = await axios.post(
+          store.state.backendUrl + (isImage ? "/message/uploadImage" : "/message/uploadFile"),
           formData
         );
-        if (rsp.data?.code !== 200 || !rsp.data?.data?.url) {
-          ElMessage.error(rsp.data?.message || "图片上传失败");
-          return;
+        const uploaded = response?.data;
+        if (response?.code !== 200 || (isImage && !uploaded?.url)) {
+          throw new Error(response?.message || `${label}上传失败`);
         }
-        const uploaded = rsp.data.data;
-        const imagePayload = {
-          session_id: targetSessionId,
+        const name = uploaded?.file_name || file.name;
+        dispatchOutboundMessage({
+          session_id: sessionId,
           client_msg_id: createClientMsgId(),
-          type: MESSAGE_TYPE_IMAGE,
+          type: isImage ? MESSAGE_TYPE_IMAGE : 2,
           content: "",
-          url: uploaded.url,
-          send_id: data.userInfo.uuid,
-          send_name: data.userInfo.nickname,
-          send_avatar: data.userInfo.avatar,
-          receive_id: targetContactId,
-          file_size: uploaded.file_size || getFileSize(file.size),
-          file_name: [...(uploaded.file_name || file.name)].slice(0, 50).join(""),
-          file_type: extractShortFileType(
-            uploaded.file_name || file.name,
-            uploaded.file_type || file.type
-          ),
-        };
-        if (data.contactInfo.contact_id === targetContactId) {
-          dispatchOutboundMessage(imagePayload);
-        } else {
-          store.commit("enqueuePendingMessage", {
-            accountId: data.userInfo.uuid,
-            contactId: targetContactId,
-            entry: {
-              client_msg_id: imagePayload.client_msg_id,
-              payload: imagePayload,
-              preview: {
-                ...imagePayload,
-                uuid: "",
-                seq: 0,
-                status: 0,
-                created_at: formatLocalTimestamp(),
-              },
-            },
-          });
-          void store.dispatch("flushOutbox");
-        }
+          url: isImage ? uploaded.url : "/static/files/" + name,
+          send_id: uuid,
+          send_name: nickname,
+          send_avatar: avatar,
+          receive_id: targetId,
+          file_size: uploaded?.file_size || getFileSize(file.size),
+          file_name: [...name].slice(0, 50).join(""),
+          file_type: extractShortFileType(name, uploaded?.file_type || file.type),
+        }, uuid);
       } catch (error) {
-        ElMessage.error(error?.response?.data?.message || error.message || "图片上传失败");
+        ElMessage.error(error?.response?.data?.message || error.message || `${label}上传失败`);
       } finally {
-        data.uploadingImage = false;
+        data.uploadingAttachment = false;
       }
     };
 
@@ -1359,14 +1296,6 @@ export default {
       }
     };
 
-    const handleUploadSuccess = () => {
-      ElMessage.success("文件上传成功");
-      sendFileMessage(
-        store.state.backendUrl + "/static/files/" + data.fileList[0].name
-      );
-      data.fileList = [];
-    };
-
     const handleAvatarUploadSuccess = () => {
       ElMessage.success("头像上传成功");
       data.avatarList = [];
@@ -1387,40 +1316,26 @@ export default {
       }
     };
 
-    const beforeFileUpload = (file) => {
-      console.log("上传前file====>", file);
-      console.log(data.fileList);
-      console.log(file);
-      if (data.fileList.length > 1) {
-        ElMessage.error("只能上传一张头像");
-        return false;
-      }
-      const isLt50M = file.size / 1024 / 1024 < 50;
-      if (!isLt50M) {
-        ElMessage.error("上传头像图片大小不能超过 50MB!");
-        return false;
-      }
-    };
-    const downloadFile = async (fileName) => {
+    const downloadFile = async ({ url, file_name: displayName }) => {
+      const fileName = url?.match(/^(?:https?:\/\/[^/]+)?(?:\/api)?\/static\/files\/([^/]+)$/)?.[1] || displayName;
+      if (!fileName || fileName === "." || fileName === ".." || /[/\\]/.test(fileName)) return;
       try {
         const rsp = await axios.get(
-          store.state.backendUrl + "/static/files/" + fileName,
+          store.state.backendUrl + "/static/files/" + encodeURIComponent(fileName),
           {
             responseType: "blob",
           }
         );
-        console.log(rsp);
-        const blob = new Blob([rsp.data], {
-          type: rsp.headers["content-type"] || "application/octet-stream",
-        });
         const link = document.createElement("a");
-        link.href = window.URL.createObjectURL(blob);
+        const objectUrl = URL.createObjectURL(rsp.data);
+        link.href = objectUrl;
         link.download = fileName;
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
-      } catch (error) {
-        console.error(error);
+        setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+      } catch {
+        ElMessage.error("下载失败，请稍后重试");
       }
     };
     const getFileSize = (size) => {
@@ -1558,16 +1473,14 @@ export default {
       preToBlackContact,
       sendMessage,
       retryMessage,
-      triggerImageSelect,
-      handleImageSelect,
+      chooseAttachment,
+      uploadAttachment,
       handleRecallMessage,
       handleAgree,
       handleReject,
       handleAddGroupList,
       handleLeaveGroup,
       handleDismissGroup,
-      handleUploadSuccess,
-      beforeFileUpload,
       downloadFile,
       getFileSize,
       showUpdateGroupInfoModal,
@@ -1640,23 +1553,18 @@ h3 {
 
 .chat-title, .chat-title-right { display: flex; align-items: center; }
 .setting-btn { cursor: pointer; }
-.call-trigger, .attachment-button {
+.call-trigger {
   display: inline-flex;
   align-items: center;
   gap: 6px;
   border: 1px solid transparent;
-  border-radius: 8px;
+  border-radius: 11px;
   cursor: pointer;
   font-weight: 600;
   white-space: nowrap;
 }
-.call-trigger { height: 36px; padding: 0 10px; border-color: #efcbb8; background: var(--talk-paper); color: var(--talk-accent-ink); }
-.call-trigger:hover { background: var(--talk-peach); }
-.attachment-button { height: 34px; padding: 0 9px; background: var(--talk-wash); color: var(--talk-muted); font-size: 12px; }
-.attachment-button:hover:not(:disabled) { background: var(--talk-peach); color: var(--talk-accent-ink); }
-.attachment-button:disabled { opacity: 0.6; cursor: not-allowed; }
-.composer-tool-group { display: inline-flex; align-items: center; gap: 6px; flex-wrap: wrap; }
-.sr-only-file-input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.call-trigger { height: 44px; padding: 0 13px; border-color: var(--talk-line); background: var(--talk-peach); color: var(--talk-accent-ink); font-size: 13px; }
+.call-trigger:hover { background: var(--talk-green); }
 .modal-list { height: 270px; width: 90%; margin-top: 5px; }
 
 .modal-quit-btn-container {
@@ -1796,6 +1704,5 @@ h3 {
 @media (max-width: 760px) {
   .call-trigger { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font-size: 18px; border: 0; }
   .call-trigger span { display: none; }
-  .attachment-button { min-height: 44px; }
 }
 </style>

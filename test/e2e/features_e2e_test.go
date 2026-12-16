@@ -14,6 +14,7 @@ import (
 	"io"
 	"mime/multipart"
 	"net/http"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -307,6 +308,53 @@ func TestUnreadRedDotPrivateAndGroup(t *testing.T) {
 	_, bobGrpUnread = findGroupSessionUnread(t, clientB, base, bob.Uuid, grp.Uuid)
 	if bobGrpUnread {
 		t.Fatal("expected group unread dot to clear after markRead")
+	}
+}
+
+func TestChatFileUploadAndDownload(t *testing.T) {
+	base := isolatedURL(t)
+	alice, bob := user(t, false, false), user(t, false, false)
+	makeFriendship(t, alice, bob)
+	clientA, clientB := newClient(), newClient()
+	login(t, clientA, base, alice)
+	login(t, clientB, base, bob)
+
+	tag := time.Now().UnixNano()
+	name := fmt.Sprintf("附件 #%d.txt", tag)
+	raw := []byte("xiaotao file attachment\n")
+	uploadMultipart(t, clientA, base, "/message/uploadFile", name, raw, nil, 200, 200)
+
+	opened := post(t, clientA, base, "/session/openSession", map[string]string{"receive_id": bob.Uuid}, 200, 200)
+	var sessionID string
+	if err := json.Unmarshal(opened.Data, &sessionID); err != nil || sessionID == "" {
+		t.Fatalf("expected an active session, got %q: %v", sessionID, err)
+	}
+
+	wsB, wsA := connect(t, clientB, base), connect(t, clientA, base)
+	clientMsgID := fmt.Sprintf("file-%d", tag)
+	fileURL := "/static/files/" + name
+	if err := wsA.WriteJSON(map[string]any{
+		"session_id":    sessionID,
+		"client_msg_id": clientMsgID,
+		"receive_id":    bob.Uuid,
+		"type":          message_type_enum.File,
+		"url":           fileURL,
+		"file_name":     name,
+		"file_size":     fmt.Sprintf("%dB", len(raw)),
+		"file_type":     "txt",
+	}); err != nil {
+		t.Fatal(err)
+	}
+
+	msg := readWSUntil(t, wsB, func(m wsChatMsg) bool { return m.ClientMsgId == clientMsgID })
+	if msg.Type != message_type_enum.File || msg.Url != fileURL || msg.Uuid == "" {
+		t.Fatalf("expected a saved file message, got %+v", msg)
+	}
+	path := "/static/files/" + url.PathEscape(name)
+	getBinary(t, newClient(), base, path, http.StatusUnauthorized)
+	got, _ := getBinary(t, clientB, base, path, http.StatusOK)
+	if !bytes.Equal(got, raw) {
+		t.Fatal("recipient downloaded different file bytes")
 	}
 }
 
