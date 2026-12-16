@@ -94,3 +94,11 @@ func (*ChatControlService) CheckMomentVisibility(ctx context.Context, req *rpcap
 	}
 	return &rpcapi.Empty{}, nil
 }
+
+func (*ChatControlService) NotifyMomentActivity(_ context.Context, req *rpcapi.MomentActivityHint) (*rpcapi.Empty, error) {
+	if req.GetUserId() == "" || req.GetMomentUuid() == "" {
+		return nil, status.Error(codes.InvalidArgument, "missing recipient or moment")
+	}
+	chat.NotifyMomentActivity(req.GetUserId(), req.GetMomentUuid())
+	return &rpcapi.Empty{}, nil
+}

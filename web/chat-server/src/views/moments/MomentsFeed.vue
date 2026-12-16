@@ -1,9 +1,10 @@
 <script setup>
 import axios from "axios";
-import { computed, onMounted, reactive, ref, shallowRef } from "vue";
+import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from "vue";
 import { useStore } from "vuex";
 import { ElMessage, ElMessageBox } from "element-plus";
 import {
+  Bell,
   ChatLineSquare,
   Close,
   Compass,
@@ -17,6 +18,8 @@ import {
 import NavigationModal from "@/components/NavigationModal.vue";
 import SessionSidebar from "@/components/SessionSidebar.vue";
 import TalkBrand from "@/components/TalkBrand.vue";
+import MomentInbox from "@/components/MomentInbox.vue";
+import MomentInteractions from "@/components/MomentInteractions.vue";
 
 const store = useStore();
 const userInfo = computed(() => store.state.userInfo);
@@ -42,6 +45,14 @@ const submittingComment = reactive({});
 
 const previewSrc = shallowRef("");
 const previewTitle = shallowRef("");
+const showInbox = shallowRef(false);
+const openingNotice = shallowRef(false);
+const focusedMoment = shallowRef("");
+const focusedComment = shallowRef("");
+const unreadNotices = computed(() => store.state.momentUnread);
+let alive = true;
+onBeforeUnmount(() => { alive = false; });
+const activityFetches = new Map();
 
 function resolveAssetUrl(path) {
   if (!path) return "";
@@ -201,6 +212,75 @@ function replaceMomentInFeed(updatedRaw) {
   }
 }
 
+watch(() => store.state.momentActivityHint, async (hint) => {
+  const uuid = hint?.uuid;
+  const account = userInfo.value.uuid;
+  if (!uuid || !moments.value.some((item) => item.uuid === uuid && item.user_id === account)) return;
+  const previous = activityFetches.get(uuid);
+  if (previous) {
+    previous.again = true;
+    return;
+  }
+  const pending = { again: false };
+  activityFetches.set(uuid, pending);
+  try {
+    do {
+      pending.again = false;
+      const { data } = await axios.post(baseUrl.value + "/moment/detail", { moment_uuid: uuid });
+      if (!alive || userInfo.value.uuid !== account) return;
+      if (!pending.again && data?.code === 200 && !submittingLike[uuid] && !submittingComment[uuid]) {
+        replaceMomentInFeed(data.data);
+      }
+    } while (pending.again);
+  } catch {
+    // The notification remains in the inbox; opening it retries the detail.
+  } finally {
+    activityFetches.delete(uuid);
+  }
+}, { flush: "sync" });
+
+function toggleInbox() {
+  showInbox.value = !showInbox.value;
+  if (showInbox.value) void store.dispatch("refreshMomentBadge");
+}
+
+async function openNotice(item) {
+  if (openingNotice.value) return;
+  const account = userInfo.value.uuid;
+  openingNotice.value = true;
+  try {
+    const { data } = await axios.post(baseUrl.value + "/moment/detail", { moment_uuid: item.moment_uuid });
+    if (!alive || userInfo.value.uuid !== account) return;
+    if (data?.code !== 200 || !data?.data?.uuid) {
+      ElMessage.warning(data?.message || "这条动态无法查看");
+      return;
+    }
+    const noticeMoment = normalizeMoment(data.data);
+    if (moments.value.some((moment) => moment.uuid === noticeMoment.uuid)) {
+      replaceMomentInFeed(data.data);
+    } else {
+      moments.value = [...moments.value, noticeMoment].sort((a, b) => b.id - a.id);
+    }
+    focusedMoment.value = noticeMoment.uuid;
+    focusedComment.value = item.comment_uuid || "";
+    showInbox.value = false;
+    await nextTick();
+    if (!alive || userInfo.value.uuid !== account) return;
+    const comment = focusedComment.value && document.getElementById(`moment-comment-${focusedComment.value}`);
+    const target = comment || document.getElementById(`moment-${focusedMoment.value}`);
+    if (!target) return;
+    target.scrollIntoView({ block: "nearest" });
+    target.focus({ preventScroll: true });
+    if (item.unread && !(await store.dispatch("readMomentNotifications", item.ids)) && alive) {
+      ElMessage.warning("已打开动态，但提醒未能标为已读");
+    }
+  } catch (error) {
+    if (alive) ElMessage.warning(error?.response?.data?.message || "无法打开这条动态");
+  } finally {
+    openingNotice.value = false;
+  }
+}
+
 async function handleToggleLike(item) {
   if (!item?.uuid || submittingLike[item.uuid]) return;
   submittingLike[item.uuid] = true;
@@ -273,6 +353,8 @@ async function confirmDeleteMoment(item) {
     });
     if (data?.code === 200) {
       moments.value = moments.value.filter((m) => m.uuid !== item.uuid);
+      store.commit("bumpMomentActivity");
+      void store.dispatch("refreshMomentBadge");
       ElMessage.success("动态已删除");
     } else {
       ElMessage.error(data?.message || "删除失败");
@@ -318,10 +400,18 @@ onMounted(() => {
           <div class="moments-scroll">
             <div class="moments-column">
               <div class="moments-heading">
-                <p class="workspace-kicker">MOMENTS</p>
-                <h1>好友动态</h1>
-                <p class="moments-subtitle">仅本人与互为好友的联系人可见</p>
+                <div>
+                  <p class="workspace-kicker">MOMENTS</p>
+                  <h1>好友动态</h1>
+                  <p class="moments-subtitle">仅本人与互为好友的联系人可见</p>
+                </div>
+                <button type="button" class="moments-inbox-button" :aria-expanded="showInbox" @click="toggleInbox">
+                  <Bell aria-hidden="true" /> <span>提醒</span>
+                  <span v-if="unreadNotices" class="moments-inbox-count">{{ unreadNotices > 99 ? "99+" : unreadNotices }}</span>
+                </button>
               </div>
+
+              <MomentInbox v-if="showInbox" :busy="openingNotice" @close="showInbox = false" @select="openNotice" />
 
               <section class="moment-composer-card" aria-label="发布新动态">
                 <el-input
@@ -392,7 +482,10 @@ onMounted(() => {
               </div>
 
               <ul v-else class="moment-feed-list">
-                <li v-for="item in moments" :key="item.uuid" class="moment-card">
+                <li
+                  v-for="item in moments" :id="`moment-${item.uuid}`" :key="item.uuid"
+                  class="moment-card" :class="{ 'moment-card--focused': focusedMoment === item.uuid }" tabindex="-1"
+                >
                   <div class="moment-card-header">
                     <el-avatar :size="42" :src="item.avatarSrc">
                       {{ (item.nickname || "友").slice(0, 1) }}
@@ -459,19 +552,10 @@ onMounted(() => {
                     </button>
                   </div>
 
-                  <div v-if="item.likes.length || item.comments.length" class="moment-social-box">
-                    <div v-if="item.likes.length" class="moment-likes-row">
-                      <el-icon aria-hidden="true" class="moment-likes-icon"><StarFilled /></el-icon>
-                      <span>{{ item.likes.map((u) => u.nickname).join("、") }}</span>
-                    </div>
-                    <ul v-if="item.comments.length" class="moment-comments-list">
-                      <li v-for="comment in item.comments" :key="comment.uuid" class="moment-comment-item">
-                        <span class="moment-comment-author">{{ comment.nickname }}：</span>
-                        <span class="moment-comment-body">{{ comment.content }}</span>
-                        <time class="moment-comment-time">{{ comment.created_at }}</time>
-                      </li>
-                    </ul>
-                  </div>
+                  <MomentInteractions
+                    :likes="item.likes" :comments="item.comments"
+                    :focus-comment="focusedMoment === item.uuid ? focusedComment : ''"
+                  />
 
                   <form
                     v-if="openCommentBoxes[item.uuid]"
@@ -550,6 +634,16 @@ onMounted(() => {
   display: grid;
   gap: 18px;
 }
+.moments-heading { display: flex; align-items: end; justify-content: space-between; gap: 10px; }
+.moments-inbox-button {
+  display: inline-flex; align-items: center; gap: 6px; flex: none; min-height: 43px; padding: 0 10px;
+  border: 1px solid #eed9c8; border-radius: 12px; background: #fff8ef; color: #613e2d;
+  font: inherit; font-size: 13px; font-weight: 650; cursor: pointer;
+}
+.moments-inbox-button:hover, .moments-inbox-button[aria-expanded="true"] { background: #f9e6d5; }
+.moments-inbox-button svg { width: 17px; height: 17px; }
+.moments-inbox-count { border-radius: 12px; background: #a82e2c; color: #fff8f3; padding: 2px 6px; font-size: 11px; }
+.moment-card--focused { outline: 2px solid #cb8a61; outline-offset: -1px; scroll-margin-top: 12px; }
 .moments-heading h1 {
   font-family: var(--talk-display);
   font-size: clamp(24px, 2.8vw, 32px);
@@ -783,50 +877,6 @@ onMounted(() => {
   border-color: #efcbb8;
 }
 
-.moment-social-box {
-  background: var(--talk-wash);
-  border-radius: 11px;
-  padding: 10px 12px;
-  display: grid;
-  gap: 8px;
-  font-size: 13px;
-}
-.moment-likes-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  color: var(--talk-accent-ink);
-  font-weight: 600;
-  line-height: 1.45;
-}
-.moment-likes-icon {
-  flex: none;
-}
-.moment-comments-list {
-  list-style: none;
-  display: grid;
-  gap: 6px;
-}
-.moment-likes-row + .moment-comments-list {
-  border-top: 1px solid var(--talk-line);
-  padding-top: 8px;
-}
-.moment-comment-item {
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
-.moment-comment-author {
-  font-weight: 650;
-  color: var(--talk-accent-ink);
-}
-.moment-comment-body {
-  color: var(--talk-ink);
-}
-.moment-comment-time {
-  margin-left: 8px;
-  font-size: 11px;
-  color: var(--talk-muted);
-}
 
 .moment-comment-form {
   display: grid;

@@ -1313,12 +1313,14 @@ var MessageService_ServiceDesc = grpc.ServiceDesc{
 }
 
 const (
-	MomentService_CreateMoment_FullMethodName    = "/xiaotao.v1.MomentService/CreateMoment"
-	MomentService_ListMoments_FullMethodName     = "/xiaotao.v1.MomentService/ListMoments"
-	MomentService_GetMomentDetail_FullMethodName = "/xiaotao.v1.MomentService/GetMomentDetail"
-	MomentService_ToggleLike_FullMethodName      = "/xiaotao.v1.MomentService/ToggleLike"
-	MomentService_AddComment_FullMethodName      = "/xiaotao.v1.MomentService/AddComment"
-	MomentService_DeleteMoment_FullMethodName    = "/xiaotao.v1.MomentService/DeleteMoment"
+	MomentService_CreateMoment_FullMethodName      = "/xiaotao.v1.MomentService/CreateMoment"
+	MomentService_ListMoments_FullMethodName       = "/xiaotao.v1.MomentService/ListMoments"
+	MomentService_GetMomentDetail_FullMethodName   = "/xiaotao.v1.MomentService/GetMomentDetail"
+	MomentService_ToggleLike_FullMethodName        = "/xiaotao.v1.MomentService/ToggleLike"
+	MomentService_AddComment_FullMethodName        = "/xiaotao.v1.MomentService/AddComment"
+	MomentService_DeleteMoment_FullMethodName      = "/xiaotao.v1.MomentService/DeleteMoment"
+	MomentService_ListNotifications_FullMethodName = "/xiaotao.v1.MomentService/ListNotifications"
+	MomentService_ReadNotifications_FullMethodName = "/xiaotao.v1.MomentService/ReadNotifications"
 )
 
 // MomentServiceClient is the client API for MomentService service.
@@ -1331,6 +1333,8 @@ type MomentServiceClient interface {
 	ToggleLike(ctx context.Context, in *ToggleMomentLikeRequest, opts ...grpc.CallOption) (*Reply, error)
 	AddComment(ctx context.Context, in *CommentMomentRequest, opts ...grpc.CallOption) (*Reply, error)
 	DeleteMoment(ctx context.Context, in *DeleteMomentRequest, opts ...grpc.CallOption) (*Reply, error)
+	ListNotifications(ctx context.Context, in *ListMomentNotificationsRequest, opts ...grpc.CallOption) (*Reply, error)
+	ReadNotifications(ctx context.Context, in *ReadMomentNotificationsRequest, opts ...grpc.CallOption) (*Reply, error)
 }
 
 type momentServiceClient struct {
@@ -1401,6 +1405,26 @@ func (c *momentServiceClient) DeleteMoment(ctx context.Context, in *DeleteMoment
 	return out, nil
 }
 
+func (c *momentServiceClient) ListNotifications(ctx context.Context, in *ListMomentNotificationsRequest, opts ...grpc.CallOption) (*Reply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Reply)
+	err := c.cc.Invoke(ctx, MomentService_ListNotifications_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func (c *momentServiceClient) ReadNotifications(ctx context.Context, in *ReadMomentNotificationsRequest, opts ...grpc.CallOption) (*Reply, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Reply)
+	err := c.cc.Invoke(ctx, MomentService_ReadNotifications_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // MomentServiceServer is the server API for MomentService service.
 // All implementations must embed UnimplementedMomentServiceServer
 // for forward compatibility.
@@ -1411,6 +1435,8 @@ type MomentServiceServer interface {
 	ToggleLike(context.Context, *ToggleMomentLikeRequest) (*Reply, error)
 	AddComment(context.Context, *CommentMomentRequest) (*Reply, error)
 	DeleteMoment(context.Context, *DeleteMomentRequest) (*Reply, error)
+	ListNotifications(context.Context, *ListMomentNotificationsRequest) (*Reply, error)
+	ReadNotifications(context.Context, *ReadMomentNotificationsRequest) (*Reply, error)
 	mustEmbedUnimplementedMomentServiceServer()
 }
 
@@ -1438,6 +1464,12 @@ func (UnimplementedMomentServiceServer) AddComment(context.Context, *CommentMome
 }
 func (UnimplementedMomentServiceServer) DeleteMoment(context.Context, *DeleteMomentRequest) (*Reply, error) {
 	return nil, status.Error(codes.Unimplemented, "method DeleteMoment not implemented")
+}
+func (UnimplementedMomentServiceServer) ListNotifications(context.Context, *ListMomentNotificationsRequest) (*Reply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ListNotifications not implemented")
+}
+func (UnimplementedMomentServiceServer) ReadNotifications(context.Context, *ReadMomentNotificationsRequest) (*Reply, error) {
+	return nil, status.Error(codes.Unimplemented, "method ReadNotifications not implemented")
 }
 func (UnimplementedMomentServiceServer) mustEmbedUnimplementedMomentServiceServer() {}
 func (UnimplementedMomentServiceServer) testEmbeddedByValue()                       {}
@@ -1568,6 +1600,42 @@ func _MomentService_DeleteMoment_Handler(srv interface{}, ctx context.Context, d
 	return interceptor(ctx, in, info, handler)
 }
 
+func _MomentService_ListNotifications_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ListMomentNotificationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MomentServiceServer).ListNotifications(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MomentService_ListNotifications_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MomentServiceServer).ListNotifications(ctx, req.(*ListMomentNotificationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
+func _MomentService_ReadNotifications_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(ReadMomentNotificationsRequest)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(MomentServiceServer).ReadNotifications(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: MomentService_ReadNotifications_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(MomentServiceServer).ReadNotifications(ctx, req.(*ReadMomentNotificationsRequest))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // MomentService_ServiceDesc is the grpc.ServiceDesc for MomentService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -1598,6 +1666,14 @@ var MomentService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "DeleteMoment",
 			Handler:    _MomentService_DeleteMoment_Handler,
+		},
+		{
+			MethodName: "ListNotifications",
+			Handler:    _MomentService_ListNotifications_Handler,
+		},
+		{
+			MethodName: "ReadNotifications",
+			Handler:    _MomentService_ReadNotifications_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},
@@ -2572,6 +2648,7 @@ const (
 	ChatControlService_CloseSessions_FullMethodName         = "/xiaotao.v1.ChatControlService/CloseSessions"
 	ChatControlService_ListVisibleAuthors_FullMethodName    = "/xiaotao.v1.ChatControlService/ListVisibleAuthors"
 	ChatControlService_CheckMomentVisibility_FullMethodName = "/xiaotao.v1.ChatControlService/CheckMomentVisibility"
+	ChatControlService_NotifyMomentActivity_FullMethodName  = "/xiaotao.v1.ChatControlService/NotifyMomentActivity"
 )
 
 // ChatControlServiceClient is the client API for ChatControlService service.
@@ -2581,6 +2658,7 @@ type ChatControlServiceClient interface {
 	CloseSessions(ctx context.Context, in *CloseSessionsRequest, opts ...grpc.CallOption) (*Empty, error)
 	ListVisibleAuthors(ctx context.Context, in *UserID, opts ...grpc.CallOption) (*UserIDs, error)
 	CheckMomentVisibility(ctx context.Context, in *MomentVisibilityRequest, opts ...grpc.CallOption) (*Empty, error)
+	NotifyMomentActivity(ctx context.Context, in *MomentActivityHint, opts ...grpc.CallOption) (*Empty, error)
 }
 
 type chatControlServiceClient struct {
@@ -2621,6 +2699,16 @@ func (c *chatControlServiceClient) CheckMomentVisibility(ctx context.Context, in
 	return out, nil
 }
 
+func (c *chatControlServiceClient) NotifyMomentActivity(ctx context.Context, in *MomentActivityHint, opts ...grpc.CallOption) (*Empty, error) {
+	cOpts := append([]grpc.CallOption{grpc.StaticMethod()}, opts...)
+	out := new(Empty)
+	err := c.cc.Invoke(ctx, ChatControlService_NotifyMomentActivity_FullMethodName, in, out, cOpts...)
+	if err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
 // ChatControlServiceServer is the server API for ChatControlService service.
 // All implementations must embed UnimplementedChatControlServiceServer
 // for forward compatibility.
@@ -2628,6 +2716,7 @@ type ChatControlServiceServer interface {
 	CloseSessions(context.Context, *CloseSessionsRequest) (*Empty, error)
 	ListVisibleAuthors(context.Context, *UserID) (*UserIDs, error)
 	CheckMomentVisibility(context.Context, *MomentVisibilityRequest) (*Empty, error)
+	NotifyMomentActivity(context.Context, *MomentActivityHint) (*Empty, error)
 	mustEmbedUnimplementedChatControlServiceServer()
 }
 
@@ -2646,6 +2735,9 @@ func (UnimplementedChatControlServiceServer) ListVisibleAuthors(context.Context,
 }
 func (UnimplementedChatControlServiceServer) CheckMomentVisibility(context.Context, *MomentVisibilityRequest) (*Empty, error) {
 	return nil, status.Error(codes.Unimplemented, "method CheckMomentVisibility not implemented")
+}
+func (UnimplementedChatControlServiceServer) NotifyMomentActivity(context.Context, *MomentActivityHint) (*Empty, error) {
+	return nil, status.Error(codes.Unimplemented, "method NotifyMomentActivity not implemented")
 }
 func (UnimplementedChatControlServiceServer) mustEmbedUnimplementedChatControlServiceServer() {}
 func (UnimplementedChatControlServiceServer) testEmbeddedByValue()                            {}
@@ -2722,6 +2814,24 @@ func _ChatControlService_CheckMomentVisibility_Handler(srv interface{}, ctx cont
 	return interceptor(ctx, in, info, handler)
 }
 
+func _ChatControlService_NotifyMomentActivity_Handler(srv interface{}, ctx context.Context, dec func(interface{}) error, interceptor grpc.UnaryServerInterceptor) (interface{}, error) {
+	in := new(MomentActivityHint)
+	if err := dec(in); err != nil {
+		return nil, err
+	}
+	if interceptor == nil {
+		return srv.(ChatControlServiceServer).NotifyMomentActivity(ctx, in)
+	}
+	info := &grpc.UnaryServerInfo{
+		Server:     srv,
+		FullMethod: ChatControlService_NotifyMomentActivity_FullMethodName,
+	}
+	handler := func(ctx context.Context, req interface{}) (interface{}, error) {
+		return srv.(ChatControlServiceServer).NotifyMomentActivity(ctx, req.(*MomentActivityHint))
+	}
+	return interceptor(ctx, in, info, handler)
+}
+
 // ChatControlService_ServiceDesc is the grpc.ServiceDesc for ChatControlService service.
 // It's only intended for direct use with grpc.RegisterService,
 // and not to be introspected or modified (even as a copy)
@@ -2740,6 +2850,10 @@ var ChatControlService_ServiceDesc = grpc.ServiceDesc{
 		{
 			MethodName: "CheckMomentVisibility",
 			Handler:    _ChatControlService_CheckMomentVisibility_Handler,
+		},
+		{
+			MethodName: "NotifyMomentActivity",
+			Handler:    _ChatControlService_NotifyMomentActivity_Handler,
 		},
 	},
 	Streams:  []grpc.StreamDesc{},

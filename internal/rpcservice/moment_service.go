@@ -88,3 +88,19 @@ func (s *MomentService) DeleteMoment(ctx context.Context, req *rpcapi.DeleteMome
 	message, code := gormservice.MomentService.DeleteMoment(ctx, input)
 	return reply(message, code, nil)
 }
+
+func (s *MomentService) ListNotifications(ctx context.Context, req *rpcapi.ListMomentNotificationsRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req, s.Directory.ActiveUser); err != nil {
+		return nil, err
+	}
+	message, data, code := gormservice.MomentService.ListNotifications(ctx, req.GetUserId(), req.GetBeforeId(), req.GetCountOnly())
+	return reply(message, code, data)
+}
+
+func (s *MomentService) ReadNotifications(ctx context.Context, req *rpcapi.ReadMomentNotificationsRequest) (*rpcapi.Reply, error) {
+	if err := authorize(ctx, req, s.Directory.ActiveUser); err != nil {
+		return nil, err
+	}
+	message, code := gormservice.MomentService.ReadNotifications(ctx, req.GetUserId(), req.GetIds())
+	return reply(message, code, nil)
+}

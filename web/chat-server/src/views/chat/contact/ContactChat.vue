@@ -24,12 +24,12 @@
                 type="button"
                 class="call-trigger"
                 aria-haspopup="dialog"
-                aria-label="音视频通话"
-                title="音视频通话"
-                @click="openCallPanel"
+                aria-label="发起视频通话"
+                title="发起视频通话"
+                @click="call.startCall"
               >
                 <el-icon aria-hidden="true"><VideoCamera /></el-icon>
-                <span>音视频通话</span>
+                <span>视频通话</span>
               </button>
               <Modal :isVisible="isUserContactInfoModalVisible">
                 <template v-slot:header>
@@ -512,31 +512,17 @@
               </template>
             </ConversationComposer>
           </el-footer>
-          <div class="video-modal-overlay" v-show="callPanelOpen">
-            <div class="video-modal-content" role="dialog" aria-labelledby="call-dialog-title">
-              <header class="video-modal-header">
-                <p class="workspace-kicker">与 {{ contactInfo.contact_name }} 的通话</p>
-                <h2 id="call-dialog-title">音视频通话</h2>
-              </header>
-              <div class="video-modal-body">
-                <div class="video-tile">
-                  <span>我</span>
-                  <video :srcObject.prop="localCallStream" autoplay muted playsinline class="local-video"></video>
-                </div>
-                <div class="video-tile">
-                  <span>对方</span>
-                  <video :srcObject.prop="remoteCallStream" autoplay playsinline class="remote-video"></video>
-                </div>
-              </div>
-              <footer class="video-modal-footer">
-                <el-button type="primary" class="video-modal-footer-btn" :disabled="callPhase !== 'idle'" @click="startCall">发起通话</el-button>
-                <el-button class="video-modal-footer-btn" :disabled="callPhase !== 'incoming'" @click="acceptCall">接收通话</el-button>
-                <el-button class="video-modal-footer-btn" :disabled="callPhase !== 'incoming'" @click="rejectCall">拒绝通话</el-button>
-                <el-button class="video-modal-footer-btn" :disabled="callPhase === 'idle' || callPhase === 'incoming'" @click="hangUp">挂断通话</el-button>
-                <el-button class="video-modal-footer-btn" @click="closeCallPanel">关闭面板</el-button>
-              </footer>
-            </div>
-          </div>
+          <CallPanel
+            v-if="call.phase !== 'idle'"
+            :name="contactInfo.contact_name" :avatar="contactInfo.contact_avatar"
+            :phase="call.phase" :local-stream="call.localStream" :remote-stream="call.remoteStream"
+            :connected-at="call.connectedAt" :reconnecting="call.reconnecting"
+            :microphone-off="call.microphoneOff" :camera-off="call.cameraOff"
+            :remote-camera-off="call.remoteCameraOff" :can-flip="call.canFlip"
+            :flipping="call.flipping" :mirrored="call.mirrored"
+            @accept="call.acceptCall" @reject="call.rejectCall" @hang-up="call.hangUp"
+            @toggle-microphone="call.toggleMicrophone" @toggle-camera="call.toggleCamera" @flip-camera="call.flipCamera"
+          />
         </el-container>
       </el-container>
     </div>
@@ -554,6 +540,7 @@ import NavigationModal from "@/components/NavigationModal.vue";
 import SessionSidebar from "@/components/SessionSidebar.vue";
 import ConversationComposer from "@/components/ConversationComposer.vue";
 import ConversationTimeline from "@/components/ConversationTimeline.vue";
+import CallPanel from "@/components/CallPanel.vue";
 import { useVideoCall } from "@/composables/useVideoCall";
 import {
   MESSAGE_STATUS_RECALLED,
@@ -574,6 +561,7 @@ export default {
     SessionSidebar,
     ConversationComposer,
     ConversationTimeline,
+    CallPanel,
   },
 
   setup() {
@@ -775,7 +763,7 @@ export default {
         // The gateway also sends a plain-text greeting on connection.
         return;
       }
-      if (!message) return;
+      if (!message || message.event === "moment_activity") return;
       if (message.type === 3) {
         if (data.sessionId) {
           void videoCall.receiveSignal(message);
@@ -1594,16 +1582,7 @@ export default {
       getGroupMemberList,
       handleCheckboxChange,
       handleRemoveGroupMembers,
-      callPanelOpen: videoCall.panelOpen,
-      callPhase: videoCall.phase,
-      localCallStream: videoCall.localStream,
-      remoteCallStream: videoCall.remoteStream,
-      openCallPanel: videoCall.openPanel,
-      closeCallPanel: videoCall.closePanel,
-      startCall: videoCall.startCall,
-      acceptCall: videoCall.acceptCall,
-      rejectCall: videoCall.rejectCall,
-      hangUp: videoCall.hangUp,
+      call: reactive(videoCall),
     };
   },
 };
@@ -1814,49 +1793,9 @@ h3 {
   background-color: var(--talk-peach);
 }
 
-.video-modal-overlay {
-  position: fixed;
-  inset: 0;
-  background: rgba(25, 38, 43, .58);
-  display: grid;
-  place-items: center;
-  z-index: 2000;
-  padding: 20px;
-}
-.video-modal-content {
-  width: min(100%, 860px);
-  border-radius: 20px;
-  padding: 22px;
-  background: var(--talk-paper);
-  box-shadow: var(--talk-shadow);
-}
-.video-modal-header { margin-bottom: 16px; }
-.video-modal-header h2 { font-size: 22px; margin-top: 3px; }
-.video-modal-body {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 2px;
-  border-radius: 12px;
-  overflow: hidden;
-  background: #202e35;
-  min-height: clamp(180px, 38vh, 350px);
-}
-.video-tile { position: relative; min-width: 0; display: grid; background: #25363b; }
-.video-tile > span { position: absolute; top: 9px; left: 9px; padding: 4px 8px; border-radius: 6px; background: var(--talk-ink); color: var(--talk-paper); font-size: 12px; }
-.local-video, .remote-video { display: block; width: 100%; height: 100%; max-height: 50vh; object-fit: contain; }
-.video-modal-footer { display: flex; justify-content: center; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
-.video-modal-footer-btn { margin-left: 0; }
-
 @media (max-width: 760px) {
   .call-trigger { display: grid; place-items: center; width: 44px; height: 44px; padding: 0; font-size: 18px; border: 0; }
   .call-trigger span { display: none; }
   .attachment-button { min-height: 44px; }
-  .video-modal-overlay { padding: 12px; }
-  .video-modal-content { padding: 14px; max-height: calc(100dvh - 24px); overflow-y: auto; }
-  .video-modal-body { min-height: 0; }
-  .video-tile { aspect-ratio: 5 / 4; }
-  .video-modal-footer { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .video-modal-footer-btn { min-height: 44px; }
-  .video-modal-footer-btn:last-child { grid-column: span 2; }
 }
 </style>

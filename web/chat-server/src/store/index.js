@@ -21,6 +21,7 @@ const wsUrl = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${wind
 
 let reconnectTimer = null
 let reconnectDelayMs = 1000
+let momentBadgeRequest = 0
 
 function clearReconnectTimer() {
   if (reconnectTimer) {
@@ -50,6 +51,9 @@ export default createStore({
     knownPeerSeqMap: {},
     unreadRevision: 0,
     unreadRevisions: {},
+    momentUnread: 0,
+    momentActivityVersion: 0,
+    momentActivityHint: null,
   },
   getters: {
     pendingMessages: (state) => (accountId, contactId) => {
@@ -69,6 +73,12 @@ export default createStore({
   },
   mutations: {
     setUserInfo(state, profile) {
+      if (state.userInfo.uuid !== profile.uuid) {
+        momentBadgeRequest += 1
+        state.momentUnread = 0
+        state.momentActivityVersion = 0
+        state.momentActivityHint = null
+      }
       const avatar = profile.avatar?.startsWith('/') ? backendUrl + profile.avatar : profile.avatar
       state.userInfo = { ...profile, avatar }
     },
@@ -80,6 +90,16 @@ export default createStore({
     },
     bumpSessionListVersion(state) {
       state.sessionListVersion += 1
+    },
+    setMomentUnread(state, count) {
+      state.momentUnread = count
+    },
+    bumpMomentActivity(state) {
+      state.momentActivityVersion += 1
+    },
+    receiveMomentActivity(state, uuid) {
+      state.momentActivityVersion += 1
+      state.momentActivityHint = { uuid }
     },
     setActiveViewingContact(state, contactId) {
       state.activeViewingContactId = contactId || ''
@@ -165,6 +185,40 @@ export default createStore({
     },
   },
   actions: {
+    async refreshMomentBadge({ state, commit }) {
+      const account = state.userInfo.uuid
+      if (!account) return
+      const request = ++momentBadgeRequest
+      try {
+        const { data } = await axios.post(backendUrl + '/moment/notifications', { count_only: true })
+        const count = data?.data?.unread_count
+        if (request === momentBadgeRequest && state.userInfo.uuid === account &&
+            data.code === 200 && Number.isSafeInteger(count) && count >= 0) {
+          commit('setMomentUnread', count)
+        }
+      } catch {
+        // Keep the last confirmed badge; reconnect/poll can recover.
+      }
+    },
+    async readMomentNotifications({ state, commit, dispatch }, ids) {
+      const account = state.userInfo.uuid
+      if (!account) return false
+      try {
+        for (let start = 0; start < ids.length; start += 100) {
+          if (state.userInfo.uuid !== account) return false
+          const { data } = await axios.post(backendUrl + '/moment/notifications/read', { ids: ids.slice(start, start + 100) })
+          if (data?.code !== 200) return false
+        }
+        return state.userInfo.uuid === account
+      } catch {
+        return false
+      } finally {
+        if (state.userInfo.uuid === account) {
+          commit('bumpMomentActivity')
+          void dispatch('refreshMomentBadge')
+        }
+      }
+    },
     async markConversationRead({ state, commit }, { contactId, readSeq, latestPeerSeq = 0 }) {
       const accountId = state.userInfo.uuid
       if (!accountId || !contactId) return false
@@ -226,6 +280,11 @@ export default createStore({
         } catch {
           return
         }
+        if (message?.event === 'moment_activity') {
+          commit('receiveMomentActivity', message.moment_uuid)
+          void dispatch('refreshMomentBadge')
+          return
+        }
         const viewerId = state.userInfo.uuid
         const contactId = resolveContactIdForMessage(viewerId, message)
         if (message?.uuid && message?.client_msg_id && message.send_id === viewerId && contactId) {
@@ -265,6 +324,7 @@ export default createStore({
         commit('incrementSocketOpenCount')
         commit('bumpSessionListVersion')
         dispatch('flushOutbox')
+        dispatch('refreshMomentBadge')
       }, { once: true })
       socket.addEventListener('close', ({ code }) => {
         if (state.socket !== socket) return
@@ -287,6 +347,7 @@ export default createStore({
       commit('setUserInfo', profile)
       commit('setActiveViewingContact', '')
       dispatch('connectSocket')
+      dispatch('refreshMomentBadge')
     },
     async restoreSession({ state, dispatch }) {
       if (state.userInfo.uuid) return true

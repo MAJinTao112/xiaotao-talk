@@ -25,6 +25,7 @@ import (
 )
 
 type MomentDirectory interface {
+	NotifyActivity(context.Context, string, string)
 	ActiveUser(context.Context, string) (model.UserInfo, error)
 	CanView(context.Context, string, string) error
 	VisibleAuthors(context.Context, string) ([]string, error)
@@ -333,25 +334,20 @@ func (s *momentService) ToggleLike(ctx context.Context, req request.ToggleMoment
 		return errMsg, nil, code
 	}
 
-	if action == "like" {
-		like := model.MomentLike{
-			MomentUuid: moment.Uuid,
-			UserId:     req.UserId,
-			CreatedAt:  time.Now(),
+	adding := action == "like"
+	if err := s.changeInteraction(ctx, moment, req.UserId, "", adding, func(tx *gorm.DB) *gorm.DB {
+		if adding {
+			return tx.Clauses(clause.OnConflict{
+				Columns: []clause.Column{{Name: "moment_uuid"}, {Name: "user_id"}}, DoNothing: true,
+			}).Create(&model.MomentLike{MomentUuid: moment.Uuid, UserId: req.UserId})
 		}
-		if err := dao.GormDB.WithContext(ctx).Clauses(clause.OnConflict{
-			Columns:   []clause.Column{{Name: "moment_uuid"}, {Name: "user_id"}},
-			DoNothing: true,
-		}).Create(&like).Error; err != nil {
-			zlog.Error(err.Error())
-			return constants.SYSTEM_ERROR, nil, -1
+		return tx.Where("moment_uuid = ? AND user_id = ?", moment.Uuid, req.UserId).Delete(&model.MomentLike{})
+	}); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "动态不存在或已删除", nil, -4
 		}
-	} else {
-		if err := dao.GormDB.WithContext(ctx).Where("moment_uuid = ? AND user_id = ?", moment.Uuid, req.UserId).
-			Delete(&model.MomentLike{}).Error; err != nil {
-			zlog.Error(err.Error())
-			return constants.SYSTEM_ERROR, nil, -1
-		}
+		zlog.Error(err.Error())
+		return constants.SYSTEM_ERROR, nil, -1
 	}
 
 	items, err := s.hydrateMoments(ctx, []model.Moment{moment}, req.UserId)
@@ -388,7 +384,12 @@ func (s *momentService) AddComment(ctx context.Context, req request.CommentMomen
 		Content:    content,
 		CreatedAt:  time.Now(),
 	}
-	if err := dao.GormDB.WithContext(ctx).Create(&comment).Error; err != nil {
+	if err := s.changeInteraction(ctx, moment, req.UserId, comment.Uuid, true, func(tx *gorm.DB) *gorm.DB {
+		return tx.Create(&comment)
+	}); err != nil {
+		if errors.Is(err, gorm.ErrRecordNotFound) {
+			return "动态不存在或已删除", nil, -4
+		}
 		zlog.Error(err.Error())
 		return constants.SYSTEM_ERROR, nil, -1
 	}
@@ -423,7 +424,12 @@ func (s *momentService) DeleteMoment(ctx context.Context, req request.DeleteMome
 	if moment.DeletedAt.Valid {
 		return "删除动态成功", 0
 	}
-	if err := dao.GormDB.WithContext(ctx).Delete(&moment).Error; err != nil {
+	if err := dao.GormDB.WithContext(ctx).Transaction(func(tx *gorm.DB) error {
+		if err := tx.Delete(&moment).Error; err != nil {
+			return err
+		}
+		return momentNotices(tx, req.UserId).Where("moment_uuid = ?", momentUUID).Delete(&model.MomentNotification{}).Error
+	}); err != nil {
 		zlog.Error(err.Error())
 		return constants.SYSTEM_ERROR, -1
 	}

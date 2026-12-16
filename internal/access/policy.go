@@ -117,6 +117,10 @@ func AuthorizeBody(ctx context.Context, actor model.UserInfo, body any) error {
 		return self(&p.UserId)
 	case *rpcapi.DeleteMomentRequest:
 		return self(&p.UserId)
+	case *rpcapi.ListMomentNotificationsRequest:
+		return self(&p.UserId)
+	case *rpcapi.ReadMomentNotificationsRequest:
+		return self(&p.UserId)
 	case *rpcapi.GetGroupInfoRequest, *rpcapi.GetContactInfoRequest, *rpcapi.CheckGroupAddModeRequest:
 		// Directory lookups are used before making a contact/join request.
 	default:

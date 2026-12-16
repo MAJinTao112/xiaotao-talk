@@ -95,6 +95,8 @@ func init() {
 	protected.POST("/moment/like", v1.ToggleMomentLike)
 	protected.POST("/moment/comment", v1.CommentMoment)
 	protected.POST("/moment/delete", v1.DeleteMoment)
+	protected.POST("/moment/notifications", v1.ListMomentNotifications)
+	protected.POST("/moment/notifications/read", v1.ReadMomentNotifications)
 	protected.POST("/chatroom/getCurContactListInChatRoom", v1.GetCurContactListInChatRoom)
 
 }

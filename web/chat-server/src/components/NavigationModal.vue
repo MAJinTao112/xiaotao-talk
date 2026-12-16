@@ -8,6 +8,7 @@ import TalkBrand from './TalkBrand.vue'
 const router = useRouter()
 const store = useStore()
 const userInfo = computed(() => store.state.userInfo)
+const momentUnread = computed(() => store.state.momentUnread)
 const handleToManager = () => router.push({ name: 'Manager' })
 
 async function logout() {
@@ -63,9 +64,10 @@ async function logout() {
         hide-after="0"
         enterable="false"
       >
-        <RouterLink class="icon-btn" exact-active-class="is-current" :to="{ name: 'Moments' }" aria-label="好友动态">
-          <el-icon>
+        <RouterLink class="icon-btn" exact-active-class="is-current" :to="{ name: 'Moments' }" :aria-label="momentUnread ? `好友动态，${momentUnread} 条未读提醒` : '好友动态'">
+          <el-icon class="moment-nav-icon">
             <Compass />
+            <span v-if="momentUnread" class="moment-nav-dot" aria-hidden="true"></span>
           </el-icon>
           <span class="nav-label" aria-hidden="true">动态</span>
         </RouterLink>
@@ -114,3 +116,8 @@ async function logout() {
     </div>
   </nav>
 </template>
+
+<style scoped>
+.moment-nav-icon { position: relative; }
+.moment-nav-dot { position: absolute; top: -4px; right: -5px; width: 9px; height: 9px; border-radius: 50%; background: #c44035; box-shadow: 0 0 0 2px #fff8f0; }
+</style>

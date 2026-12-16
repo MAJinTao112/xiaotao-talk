@@ -14,6 +14,10 @@ import (
 // MomentDirectory reads accounts and relationships from their owning services.
 type MomentDirectory struct{ Client *rpcclient.Directory }
 
+func (d MomentDirectory) NotifyActivity(ctx context.Context, id, momentUUID string) {
+	_, _ = d.Client.ChatControl().NotifyMomentActivity(ctx, &rpcapi.MomentActivityHint{UserId: id, MomentUuid: momentUUID})
+}
+
 func (d MomentDirectory) ActiveUser(ctx context.Context, id string) (model.UserInfo, error) {
 	profile, err := d.Client.User().GetActiveActor(ctx, &rpcapi.UserID{UserId: id})
 	if err != nil {

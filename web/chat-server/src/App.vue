@@ -15,6 +15,19 @@ const mascotPlacement = computed(() => {
 watch(() => store.state.userInfo.uuid, (userID, previousUserID) => {
   if (previousUserID && !userID && !route.meta.public) router.replace({ name: 'Login' })
 })
+
+watch(() => store.state.userInfo.uuid, (userID, _, onCleanup) => {
+  if (!userID) return
+  const refresh = () => {
+    if (!document.hidden) void store.dispatch('refreshMomentBadge')
+  }
+  const timer = setInterval(refresh, 45000)
+  document.addEventListener('visibilitychange', refresh)
+  onCleanup(() => {
+    clearInterval(timer)
+    document.removeEventListener('visibilitychange', refresh)
+  })
+}, { immediate: true })
 </script>
 
 <template>

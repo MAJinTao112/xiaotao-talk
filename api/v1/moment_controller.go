@@ -34,3 +34,11 @@ func CommentMoment(c *gin.Context) {
 func DeleteMoment(c *gin.Context) {
 	bindAndCallRPC(c, &rpcapi.DeleteMomentRequest{}, businessRPC.Moment().DeleteMoment)
 }
+
+func ListMomentNotifications(c *gin.Context) {
+	bindAndCallRPC(c, &rpcapi.ListMomentNotificationsRequest{}, businessRPC.Moment().ListNotifications)
+}
+
+func ReadMomentNotifications(c *gin.Context) {
+	bindAndCallRPC(c, &rpcapi.ReadMomentNotificationsRequest{}, businessRPC.Moment().ReadNotifications)
+}

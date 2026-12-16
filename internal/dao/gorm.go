@@ -113,6 +113,7 @@ func migrateSchema(db *gorm.DB) error {
 		&model.MomentMedia{},
 		&model.MomentLike{},
 		&model.MomentComment{},
+		&model.MomentNotification{},
 	)
 	if err != nil {
 		return err

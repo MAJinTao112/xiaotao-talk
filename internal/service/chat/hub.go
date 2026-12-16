@@ -1,6 +1,9 @@
 package chat
 
-import "sync"
+import (
+	"encoding/json"
+	"sync"
+)
 
 type clientDirectory interface {
 	GetClient(uuid string) *Client
@@ -12,6 +15,21 @@ type clientHub struct {
 }
 
 var onlineClients = &clientHub{clients: make(map[string]*Client)}
+
+// NotifyMomentActivity sends only an invalidation hint. The authenticated
+// Moment API remains the source of truth, including for offline recipients.
+func NotifyMomentActivity(userID, momentUUID string) {
+	client := onlineClients.GetClient(userID)
+	if client == nil {
+		return
+	}
+	hint, _ := json.Marshal(map[string]string{"event": "moment_activity", "moment_uuid": momentUUID})
+	select {
+	case <-client.Done:
+	case client.SendBack <- &MessageBack{Message: hint}:
+	default: // A full socket buffer must not disconnect the chat for a hint.
+	}
+}
 
 func (h *clientHub) add(client *Client) {
 	h.mu.Lock()
