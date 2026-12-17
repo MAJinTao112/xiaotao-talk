@@ -39,7 +39,13 @@ go run ./cmd/gateway
 
 ## gRPC 契约和安全边界
 
-[proto/chat.proto](../proto/chat.proto) 定义六组业务接口与内部协作方法。网关把浏览器的 JSON 请求直接绑定到生成的 Protobuf 请求结构，再调用对应的 gRPC 方法；没有字符串分发或中间 JSON 转码。`Reply.data_json` 仍沿用旧 HTTP 响应数据形状，让 Vue 前端保持兼容。修改契约后使用 `protoc`、`protoc-gen-go` 和 `protoc-gen-go-grpc` 运行 `go generate ./pkg/rpcapi`，提交生成的 Go 文件。
+三个 Protobuf 文件对应 User、Chat、Moment 三个业务进程：
+
+- [user.proto](../proto/user.proto)：`UserService`，以及供其他契约导入的 `Empty`、`Reply` 和用户 ID 类型。
+- [chat.proto](../proto/chat.proto)：`ContactService`、`GroupService`、`SessionService`、`MessageService` 及内部的 `ChatControlService`。
+- [moment.proto](../proto/moment.proto)：`MomentService`。
+
+文件分开后仍使用同一个 `xiaotao.v1` Protobuf 包与 Go 的 `rpcapi` 包；现有 RPC 路径和消息字段编号不变。网关把浏览器的 JSON 请求直接绑定到生成的 Protobuf 请求结构，再调用对应的 gRPC 方法。`Reply.data_json` 仍沿用旧 HTTP 响应数据形状，让 Vue 前端保持兼容。修改契约后使用 `protoc`、`protoc-gen-go` 和 `protoc-gen-go-grpc` 运行 `go generate ./pkg/rpcapi`，提交生成的 Go 文件。
 
 内部 unary RPC 通过拦截器校验覆盖方法、操作者、时间和请求体的 HMAC；签名不是加密，也不是完整防重放。默认只绑定回环地址；Docker 预览仅在项目内部网络监听，不发布业务服务端口。当前不要跨不受信的网络直连；跨主机部署前需补齐传输层 TLS/mTLS（包括内部 HTTP 代理链路）及网络隔离。浏览器到网关仍是 HTTPS/WSS。
 

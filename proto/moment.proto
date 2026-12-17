@@ -1,0 +1,63 @@
+syntax = "proto3";
+
+package xiaotao.v1;
+
+import "proto/user.proto";
+
+option go_package = "xiaotao-talk/pkg/rpcapi;rpcapi";
+
+service MomentService {
+  rpc CreateMoment(CreateMomentRequest) returns (Reply);
+  rpc ListMoments(ListMomentsRequest) returns (Reply);
+  rpc GetMomentDetail(MomentDetailRequest) returns (Reply);
+  rpc ToggleLike(ToggleMomentLikeRequest) returns (Reply);
+  rpc AddComment(CommentMomentRequest) returns (Reply);
+  rpc DeleteMoment(DeleteMomentRequest) returns (Reply);
+  rpc ListNotifications(ListMomentNotificationsRequest) returns (Reply);
+  rpc ReadNotifications(ReadMomentNotificationsRequest) returns (Reply);
+}
+
+message ListMomentNotificationsRequest {
+  string user_id = 1;
+  int64 before_id = 2;
+  bool count_only = 3;
+}
+
+message ReadMomentNotificationsRequest {
+  string user_id = 1;
+  repeated int64 ids = 2;
+}
+
+message CommentMomentRequest {
+  string user_id = 1;
+  string moment_uuid = 2;
+  string content = 3;
+}
+
+message CreateMomentRequest {
+  string user_id = 1;
+  string content = 2;
+  repeated string media_keys = 3;
+}
+
+message DeleteMomentRequest {
+  string user_id = 1;
+  string moment_uuid = 2;
+}
+
+message ListMomentsRequest {
+  string user_id = 1;
+  int64 before_id = 2;
+  int64 limit = 3;
+}
+
+message MomentDetailRequest {
+  string user_id = 1;
+  string moment_uuid = 2;
+}
+
+message ToggleMomentLikeRequest {
+  string user_id = 1;
+  string moment_uuid = 2;
+  string action = 3;
+}

@@ -1,0 +1,108 @@
+syntax = "proto3";
+
+package xiaotao.v1;
+
+option go_package = "xiaotao-talk/pkg/rpcapi;rpcapi";
+
+// Shared messages are imported by the Chat and Moment contracts below this layer.
+message Empty {}
+
+// Business codes and JSON response bodies retain the existing public HTTP
+// contract while the internal requests and methods are explicitly typed.
+message Reply {
+  string message = 1;
+  int32 code = 2;
+  bytes data_json = 3;
+}
+
+message UserID { string user_id = 1; }
+
+message UserIDs { repeated string user_ids = 1; }
+
+service UserService {
+  rpc Register(RegisterRequest) returns (Reply);
+  rpc Login(LoginRequest) returns (Reply);
+  rpc SmsLogin(SmsLoginRequest) returns (Reply);
+  rpc ResetPassword(ResetPasswordRequest) returns (Reply);
+  rpc UpdateUserInfo(UpdateUserInfoRequest) returns (Reply);
+  rpc GetUserInfoList(GetUserInfoListRequest) returns (Reply);
+  rpc AbleUsers(AbleUsersRequest) returns (Reply);
+  rpc DisableUsers(AbleUsersRequest) returns (Reply);
+  rpc GetUserInfo(GetUserInfoRequest) returns (Reply);
+  rpc DeleteUsers(AbleUsersRequest) returns (Reply);
+  rpc SetAdmin(AbleUsersRequest) returns (Reply);
+  rpc SendSmsCode(SendSmsCodeRequest) returns (Reply);
+  rpc GetActiveActor(UserID) returns (Actor);
+  rpc ListProfiles(UserIDs) returns (Profiles);
+  rpc IssueLogin(UserID) returns (LoginSession);
+  rpc RevokeLogin(RevokeLoginRequest) returns (Empty);
+}
+
+message Actor {
+  string user_id = 1;
+  string nickname = 2;
+  string avatar = 3;
+  bool is_admin = 4;
+}
+
+message Profiles { repeated Actor users = 1; }
+
+message LoginSession {
+  string token = 1;
+  string session_id = 2;
+  int64 expires_at = 3;
+}
+
+message RevokeLoginRequest {
+  string user_id = 1;
+  string session_id = 2;
+}
+
+message AbleUsersRequest {
+  repeated string uuid_list = 1;
+  int32 is_admin = 2;
+}
+
+message GetUserInfoListRequest {
+  string owner_id = 1;
+}
+
+message GetUserInfoRequest {
+  string uuid = 1;
+}
+
+message LoginRequest {
+  string telephone = 1;
+  string password = 2;
+}
+
+message RegisterRequest {
+  string telephone = 1;
+  string password = 2;
+  string nickname = 3;
+  string sms_code = 4;
+}
+
+message ResetPasswordRequest {
+  string telephone = 1;
+  string sms_code = 2;
+  string password = 3;
+}
+
+message SendSmsCodeRequest {
+  string telephone = 1;
+}
+
+message SmsLoginRequest {
+  string telephone = 1;
+  string sms_code = 2;
+}
+
+message UpdateUserInfoRequest {
+  string uuid = 1;
+  string email = 2;
+  string nickname = 3;
+  string birthday = 4;
+  string signature = 5;
+  string avatar = 6;
+}

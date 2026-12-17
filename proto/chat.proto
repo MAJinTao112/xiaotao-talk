@@ -2,17 +2,9 @@ syntax = "proto3";
 
 package xiaotao.v1;
 
+import "proto/user.proto";
+
 option go_package = "xiaotao-talk/pkg/rpcapi;rpcapi";
-
-message Empty {}
-
-// Business codes and JSON response bodies retain the existing public HTTP
-// contract while the internal requests and methods are explicitly typed.
-message Reply {
-  string message = 1;
-  int32 code = 2;
-  bytes data_json = 3;
-}
 
 service ContactService {
   rpc GetUserList(OwnlistRequest) returns (Reply);
@@ -53,17 +45,6 @@ service MessageService {
   rpc RecallMessage(RecallMessageRequest) returns (Reply);
 }
 
-service MomentService {
-  rpc CreateMoment(CreateMomentRequest) returns (Reply);
-  rpc ListMoments(ListMomentsRequest) returns (Reply);
-  rpc GetMomentDetail(MomentDetailRequest) returns (Reply);
-  rpc ToggleLike(ToggleMomentLikeRequest) returns (Reply);
-  rpc AddComment(CommentMomentRequest) returns (Reply);
-  rpc DeleteMoment(DeleteMomentRequest) returns (Reply);
-  rpc ListNotifications(ListMomentNotificationsRequest) returns (Reply);
-  rpc ReadNotifications(ReadMomentNotificationsRequest) returns (Reply);
-}
-
 service SessionService {
   rpc OpenSession(OpenSessionRequest) returns (Reply);
   rpc GetUserSessionList(OwnlistRequest) returns (Reply);
@@ -71,25 +52,6 @@ service SessionService {
   rpc DeleteSession(DeleteSessionRequest) returns (Reply);
   rpc CheckOpenSessionAllowed(CreateSessionRequest) returns (Reply);
   rpc MarkRead(MarkReadRequest) returns (Reply);
-}
-
-service UserService {
-  rpc Register(RegisterRequest) returns (Reply);
-  rpc Login(LoginRequest) returns (Reply);
-  rpc SmsLogin(SmsLoginRequest) returns (Reply);
-  rpc ResetPassword(ResetPasswordRequest) returns (Reply);
-  rpc UpdateUserInfo(UpdateUserInfoRequest) returns (Reply);
-  rpc GetUserInfoList(GetUserInfoListRequest) returns (Reply);
-  rpc AbleUsers(AbleUsersRequest) returns (Reply);
-  rpc DisableUsers(AbleUsersRequest) returns (Reply);
-  rpc GetUserInfo(GetUserInfoRequest) returns (Reply);
-  rpc DeleteUsers(AbleUsersRequest) returns (Reply);
-  rpc SetAdmin(AbleUsersRequest) returns (Reply);
-  rpc SendSmsCode(SendSmsCodeRequest) returns (Reply);
-  rpc GetActiveActor(UserID) returns (Actor);
-  rpc ListProfiles(UserIDs) returns (Profiles);
-  rpc IssueLogin(UserID) returns (LoginSession);
-  rpc RevokeLogin(RevokeLoginRequest) returns (Empty);
 }
 
 service ChatControlService {
@@ -104,48 +66,15 @@ message MomentActivityHint {
   string moment_uuid = 2;
 }
 
-message ListMomentNotificationsRequest {
-  string user_id = 1;
-  int64 before_id = 2;
-  bool count_only = 3;
-}
-
-message ReadMomentNotificationsRequest {
-  string user_id = 1;
-  repeated int64 ids = 2;
-}
-
-message UserID { string user_id = 1; }
-message UserIDs { repeated string user_ids = 1; }
-message Actor {
-  string user_id = 1;
-  string nickname = 2;
-  string avatar = 3;
-  bool is_admin = 4;
-}
-message Profiles { repeated Actor users = 1; }
-message LoginSession {
-  string token = 1;
-  string session_id = 2;
-  int64 expires_at = 3;
-}
-message RevokeLoginRequest {
-  string user_id = 1;
-  string session_id = 2;
-}
 message CloseSessionsRequest {
   repeated string user_ids = 1;
   string session_id = 2;
   bool keep_current = 3;
 }
+
 message MomentVisibilityRequest {
   string viewer_id = 1;
   string author_id = 2;
-}
-
-message AbleUsersRequest {
-  repeated string uuid_list = 1;
-  int32 is_admin = 2;
 }
 
 message AddGroupListRequest {
@@ -172,24 +101,12 @@ message CheckGroupAddModeRequest {
   string group_id = 1;
 }
 
-message CommentMomentRequest {
-  string user_id = 1;
-  string moment_uuid = 2;
-  string content = 3;
-}
-
 message CreateGroupRequest {
   string owner_id = 1;
   string name = 2;
   string notice = 3;
   int32 add_mode = 4;
   string avatar = 5;
-}
-
-message CreateMomentRequest {
-  string user_id = 1;
-  string content = 2;
-  repeated string media_keys = 3;
 }
 
 message CreateSessionRequest {
@@ -204,11 +121,6 @@ message DeleteContactRequest {
 
 message DeleteGroupsRequest {
   repeated string uuid_list = 1;
-}
-
-message DeleteMomentRequest {
-  string user_id = 1;
-  string moment_uuid = 2;
 }
 
 message DeleteSessionRequest {
@@ -263,39 +175,15 @@ message BrowseMessagesRequest {
   int64 anchor_seq = 4;
 }
 
-message GetUserInfoListRequest {
-  string owner_id = 1;
-}
-
-message GetUserInfoRequest {
-  string uuid = 1;
-}
-
 message LeaveGroupRequest {
   string user_id = 1;
   string group_id = 2;
-}
-
-message ListMomentsRequest {
-  string user_id = 1;
-  int64 before_id = 2;
-  int64 limit = 3;
-}
-
-message LoginRequest {
-  string telephone = 1;
-  string password = 2;
 }
 
 message MarkReadRequest {
   string user_id = 1;
   string target_id = 2;
   int64 read_seq = 3;
-}
-
-message MomentDetailRequest {
-  string user_id = 1;
-  string moment_uuid = 2;
 }
 
 message OpenSessionRequest {
@@ -317,43 +205,15 @@ message RecallMessageRequest {
   string message_uuid = 2;
 }
 
-message RegisterRequest {
-  string telephone = 1;
-  string password = 2;
-  string nickname = 3;
-  string sms_code = 4;
-}
-
 message RemoveGroupMembersRequest {
   string group_id = 1;
   string owner_id = 2;
   repeated string uuid_list = 3;
 }
 
-message ResetPasswordRequest {
-  string telephone = 1;
-  string sms_code = 2;
-  string password = 3;
-}
-
-message SendSmsCodeRequest {
-  string telephone = 1;
-}
-
 message SetGroupsStatusRequest {
   repeated string uuid_list = 1;
   int32 status = 2;
-}
-
-message SmsLoginRequest {
-  string telephone = 1;
-  string sms_code = 2;
-}
-
-message ToggleMomentLikeRequest {
-  string user_id = 1;
-  string moment_uuid = 2;
-  string action = 3;
 }
 
 message UpdateGroupInfoRequest {
@@ -363,13 +223,4 @@ message UpdateGroupInfoRequest {
   string avatar = 4;
   int32 add_mode = 5;
   string notice = 6;
-}
-
-message UpdateUserInfoRequest {
-  string uuid = 1;
-  string email = 2;
-  string nickname = 3;
-  string birthday = 4;
-  string signature = 5;
-  string avatar = 6;
 }

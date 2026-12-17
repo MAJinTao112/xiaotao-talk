@@ -62,7 +62,7 @@ docker compose -f deploy/docker-compose.preview.yml up -d --build --wait
 
 - [cmd/gateway](cmd/gateway)：HTTPS 网关及 WebSocket 代理入口。
 - [cmd/user](cmd/user)、[cmd/chat](cmd/chat)、[cmd/moment](cmd/moment)：独立业务进程。
-- [proto/chat.proto](proto/chat.proto)：gRPC 服务契约。
+- [proto/user.proto](proto/user.proto)、[proto/chat.proto](proto/chat.proto)、[proto/moment.proto](proto/moment.proto)：对应三个业务进程的 gRPC 契约。
 - [internal/service/chat](internal/service/chat)：实时消息链路与在线连接管理。
 - [web/chat-server](web/chat-server)：Vue 前端。
 
